@@ -30,3 +30,45 @@ class AE(nn.Module):
 
 def n_params(m: nn.Module) -> int:
     return sum(p.numel() for p in m.parameters())
+
+
+def kl(mu: torch.Tensor, logvar: torch.Tensor) -> torch.Tensor:
+    """KL(N(mu, e^logvar) || N(0, 1)) per picture, summed over the latent numbers."""
+    return 0.5 * (mu**2 + logvar.exp() - 1 - logvar).sum(1)
+
+
+class VAE(nn.Module):
+    """The post's VAE: the encoder gives a mean mu and a log-variance per latent number; a code is
+    drawn as z = mu + eps * e^(logvar / 2) (the reparameterization step), then decoded."""
+
+    def __init__(self, latent: int = 2):
+        super().__init__()
+        self.encoder = nn.Sequential(nn.Linear(784, 512), nn.ReLU())
+        self.mu = nn.Linear(512, latent)
+        self.logvar = nn.Linear(512, latent)
+        self.decoder = nn.Sequential(nn.Linear(latent, 512), nn.ReLU(), nn.Linear(512, 784))
+
+    def stats(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        h = self.encoder(x)
+        return self.mu(h), self.logvar(h)
+
+    def encode(self, x: torch.Tensor) -> torch.Tensor:
+        return self.stats(x)[0]
+
+    def decode(self, z: torch.Tensor) -> torch.Tensor:
+        return self.decoder(z)
+
+    def parts(self, x: torch.Tensor, eps: torch.Tensor | None = None):
+        """(reconstruction, KL), each summed per picture and averaged over the batch. eps ~ N(0, I)
+        is drawn from torch's global generator unless given."""
+        mu, logvar = self.stats(x)
+        if eps is None:
+            eps = torch.randn_like(mu)
+        z = mu + eps * (0.5 * logvar).exp()
+        rec = F.binary_cross_entropy_with_logits(self.decode(z), x, reduction="sum") / len(x)
+        return rec, kl(mu, logvar).mean()
+
+    def loss(self, x: torch.Tensor, eps: torch.Tensor | None = None) -> torch.Tensor:
+        """Negative ELBO per picture: reconstruction + KL."""
+        rec, k = self.parts(x, eps)
+        return rec + k
