@@ -24,3 +24,29 @@ def sample(n: int, mean: np.ndarray, cov: np.ndarray, rng: np.random.Generator) 
     """n draws from N(mean, cov). Via eigh, so a flat (singular) covariance still works."""
     w, V = np.linalg.eigh(cov)
     return mean + (rng.standard_normal((n, len(mean))) * np.sqrt(np.clip(w, 0, None))) @ V.T
+
+
+def grid(n: int = 12, lo: float = 0.05, hi: float = 0.95) -> np.ndarray:
+    """The fixed n x n grid of codes at standard-normal quantiles, as (n*n, 2) in reading order:
+    row 0 is the largest z2 (top), column 0 the smallest z1 (left)."""
+    from statistics import NormalDist
+
+    q = np.array([NormalDist().inv_cdf(p) for p in np.linspace(lo, hi, n)])
+    z1, z2 = np.meshgrid(q, q[::-1])
+    return np.stack([z1.ravel(), z2.ravel()], 1)
+
+
+def nearest(A: np.ndarray, B: np.ndarray, chunk: int = 500) -> tuple[np.ndarray, np.ndarray]:
+    """For each row of A, the index of and Euclidean distance to its nearest row of B.
+    |a - b|^2 = |a|^2 - 2 a.b + |b|^2 in float64, chunked over A
+    (500 x 55,000 x 8 bytes = 220 MB per chunk)."""
+    A, B = np.asarray(A, np.float64), np.asarray(B, np.float64)
+    bb = (B**2).sum(1)
+    idx, dist = [], []
+    for s in range(0, len(A), chunk):
+        a = A[s:s + chunk]
+        d2 = (a**2).sum(1)[:, None] - 2 * a @ B.T + bb
+        i = d2.argmin(1)
+        idx.append(i)
+        dist.append(np.sqrt(np.clip(d2[np.arange(len(a)), i], 0, None)))  # rounding can dip below 0
+    return np.concatenate(idx), np.concatenate(dist)

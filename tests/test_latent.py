@@ -27,3 +27,29 @@ def test_decode_in_unit_range():
     X = latent.decode(models.AE(), np.array([[0.0, 0.0], [1e4, -1e4]]))
     assert X.shape == (2, 784) and X.dtype == np.float32
     assert np.isfinite(X).all() and X.min() >= 0 and X.max() <= 1
+
+
+def test_grid_points():
+    G = latent.grid()
+    assert G.shape == (144, 2)
+    q = G[:12, 0]  # first row: z1 left to right
+    np.testing.assert_allclose(q[0], -1.6448536, atol=1e-6)  # Phi^-1(0.05)
+    np.testing.assert_allclose(q, -q[::-1], atol=1e-12)
+    assert (np.diff(q) > 0).all()
+    assert (G[:12, 1] == G[0, 1]).all() and G[0, 1] == q.max()  # top row = largest z2
+    assert G[-1, 1] == q.min() and G[-1, 0] == q.max()
+
+
+def test_nearest_matches_brute():
+    rng = np.random.default_rng(0)
+    A, B = rng.random((37, 784)), rng.random((503, 784))
+    idx, dist = latent.nearest(A, B, chunk=100)
+    D = np.sqrt(((A[:, None] - B[None]) ** 2).sum(-1))
+    np.testing.assert_array_equal(idx, D.argmin(1))
+    np.testing.assert_allclose(dist, D.min(1), rtol=1e-10)
+
+
+def test_nearest_exact_copy():
+    B = np.random.default_rng(1).random((50, 784), dtype=np.float32)
+    idx, dist = latent.nearest(B[[7, 3]], B)
+    assert idx.tolist() == [7, 3] and (dist >= 0).all() and dist.max() < 1e-3
