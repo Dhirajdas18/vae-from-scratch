@@ -42,8 +42,16 @@
         <canvas id="pic" width="28" height="28" role="img" aria-label="The drawn picture"></canvas>
         <p class="coords" id="coords">–</p>
         <p class="readout" id="readout" aria-live="polite">Loading the network…</p>
+        <button type="button" id="dream">Random dream</button>
+        <p class="hint">Picks a point from the bell curve N(0, I), the way the VAE was trained to be used.</p>
       </aside>
     </div>
+    <section class="grid-sec" aria-labelledby="grid-h">
+      <h2 id="grid-h">The same 144 points, decoded by the chosen network</h2>
+      <p>A 12 × 12 grid spaced like the bell curve (from its 5th to its 95th percentile on each axis).
+        Click a picture to put the ring on its point.</p>
+      <canvas id="grid" width="336" height="336" role="img" aria-label="12 by 12 grid of pictures decoded from fixed points; z₁ grows to the right, z₂ grows upwards."></canvas>
+    </section>
   </main>
   <script type="module" src="lab.js"></script>
 </body>

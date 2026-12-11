@@ -35,6 +35,8 @@ def map_json(Z: np.ndarray, y: np.ndarray, per_class: int = 200) -> dict:
 def write(out: Path = Path("site")) -> None:
     (out / "data").mkdir(parents=True, exist_ok=True)
     (out / "weights").mkdir(parents=True, exist_ok=True)
+    G = latent.grid()  # the README's 12x12 rule, shipped so the lab never re-derives it
+    (out / "data" / "grid.json").write_text(json.dumps({"n": 12, "z": np.round(G, 6).tolist()}))
     Xte, yte = data.splits()["test"]
     for kind in ("ae", "vae"):  # seed 0 always (fixed rule); the VAE map places each picture at mu
         model, _ = train.get(kind, 0)

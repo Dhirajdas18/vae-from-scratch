@@ -14,6 +14,7 @@ function fetchModel(kind) {
     .catch((e) => { delete loaded[kind]; throw e; });  // a failed fetch may be retried
   return loaded[kind];
 }
+const gridPts = fetch("data/grid.json").then((r) => { if (!r.ok) throw new Error(`grid: ${r.status}`); return r.json(); });
 let kind = "ae", p, map, x0, x1, y0, y1;
 async function useModel(k) {
   const [weights, m] = await fetchModel(k);
@@ -68,6 +69,38 @@ function drawPic() {
   pic.putImageData(img, 0, 0);
 }
 
+const gctx = $("grid").getContext("2d"), gimg = gctx.createImageData(336, 336);
+async function drawGrid() {
+  const g = await gridPts, n = g.n;
+  for (let c = 0; c < n * n; c++) {
+    const x = decode(p, g.z[c]), ox = (c % n) * 28, oy = Math.floor(c / n) * 28;
+    for (let i = 0; i < 784; i++) {
+      const v = Math.round(255 * (1 - x[i])), o = 4 * ((oy + Math.floor(i / 28)) * 336 + ox + (i % 28));
+      gimg.data[o] = gimg.data[o + 1] = gimg.data[o + 2] = v;
+      gimg.data[o + 3] = 255;
+    }
+  }
+  gctx.putImageData(gimg, 0, 0);
+}
+$("grid").addEventListener("click", async (ev) => {
+  const r = ev.currentTarget.getBoundingClientRect();  // read before await: currentTarget is reset after
+  const g = await gridPts;
+  const col = clamp(Math.floor((ev.clientX - r.left) / r.width * g.n), 0, g.n - 1);
+  const row = clamp(Math.floor((ev.clientY - r.top) / r.height * g.n), 0, g.n - 1);
+  z = [clamp(g.z[row * g.n + col][0], x0, x1), clamp(g.z[row * g.n + col][1], y0, y1)];
+  render();
+  announce();
+});
+function normal() {  // one standard normal draw (Box-Muller)
+  return Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random());
+}
+$("dream").addEventListener("click", () => {
+  // shortcut: clamped to the drawn map range, so a rare far draw (beyond about 2.5) sits on the edge
+  z = [clamp(normal(), x0, x1), clamp(normal(), y0, y1)];
+  render();
+  announce();
+});
+
 function nearby(k = 15) {
   const d = map.z.map(([a, b], i) => [((a - z[0]) / (x1 - x0)) ** 2 + ((b - z[1]) / (y1 - y0)) ** 2, i]);
   d.sort((a, b) => a[0] - b[0]);
@@ -114,6 +147,7 @@ for (const r of document.querySelectorAll("input[name=model]")) {
   r.addEventListener("change", async () => {
     try {
       if (!(await useModel(r.value))) return;
+      drawGrid();
     } catch {
       $("readout").textContent = `Could not load the ${NAMES[r.value]}. Check the connection and pick it again.`;
       return;
@@ -124,6 +158,7 @@ for (const r of document.querySelectorAll("input[name=model]")) {
 }
 // the browser may restore the last checked radio on reload: start with whichever is checked
 await useModel(document.querySelector("input[name=model]:checked").value);
+drawGrid();
 new ResizeObserver(() => { size(); render(); }).observe(canvas);
 size();
 render();

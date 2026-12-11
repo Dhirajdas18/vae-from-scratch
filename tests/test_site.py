@@ -30,3 +30,10 @@ def test_site_files(kind):
     assert np.bincount(m["label"], minlength=10).tolist() == [200] * 10
     (x0, x1), (y0, y1) = m["range"]
     assert x0 < x1 and y0 < y1
+
+
+def test_grid_file_matches_rule():
+    from vae import latent
+    g = json.loads((SITE / "data" / "grid.json").read_text())
+    np.testing.assert_allclose(np.array(g["z"]), latent.grid(), atol=1e-6)
+    assert g["n"] == 12

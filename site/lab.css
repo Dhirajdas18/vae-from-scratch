@@ -73,6 +73,32 @@ select { font: inherit; color: var(--ink); padding: 0.2rem 0.4rem; border: 1px s
 .coords { margin: 0.8rem 0 0; font-weight: 500; }
 .readout { margin: 0.3rem 0 0; color: var(--muted); max-width: 40ch; }
 
+#dream {
+  margin-top: 1rem;
+  font: inherit; font-weight: 500;
+  color: #fff; background: var(--ink);
+  border: 0; border-radius: 4px;
+  padding: 0.5rem 0.9rem; cursor: pointer;
+}
+#dream:hover { background: #2f3d4c; }
+#dream:active { transform: translateY(1px); }
+#dream:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.hint { margin: 0.4rem 0 0; color: var(--muted); font-size: 0.9rem; max-width: 40ch; }
+
+.grid-sec { margin-top: 3rem; }
+.grid-sec h2 { font-size: 1.25rem; font-weight: 600; margin: 0; }
+.grid-sec p { color: var(--muted); max-width: 62ch; margin: 0.4rem 0 1rem; }
+#grid {
+  display: block;
+  width: min(100%, 36rem);
+  aspect-ratio: 1;
+  image-rendering: pixelated;
+  background: #fff;
+  border: 1px solid var(--grid);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
 @media (max-width: 720px) {
   .stage { grid-template-columns: 1fr; }
   .panel { position: static; }
