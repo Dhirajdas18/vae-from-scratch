@@ -113,3 +113,37 @@ def topic1(out: Path, seed: int) -> None:
             ("random, fitted\nto its codes", latent.decode(model, fitted))]
     picture_rows(rows, "Real, rebuilt, and decoded from random points (plain autoencoder)",
                  out / "t1_dreams.png")
+
+
+def topic2(out: Path, t2: dict) -> None:
+    from vae import data, latent, train
+
+    style()
+    c = t2["curve"]
+    ep = np.arange(1, len(c["val"]) + 1)
+    fig, ax = plt.subplots(figsize=(7.5, 4))
+    ax.plot(ep, c["train"], color=SERIES[0], label="training")
+    ax.plot(ep, c["val"], color=SERIES[1], label="validation")
+    ax.axvline(15, color=MUTED, linewidth=1, linestyle="--")
+    ax.annotate(f"15 epochs (used): {c['val_at_15']:.1f}", (15, c["val_at_15"]),
+                xytext=(6, 14), textcoords="offset points", color=TEXT_2, fontsize=9)
+    ax.annotate(f"best, epoch {c['best_epoch']}: {c['best_val']:.1f}",
+                (c["best_epoch"], c["best_val"]), xytext=(-110, -22),
+                textcoords="offset points", color=TEXT_2, fontsize=9)
+    ax.set_xlabel("epoch")
+    ax.set_ylabel("loss = rebuild + KL (nats per picture)")
+    ax.set_title(f"VAE loss per epoch, seed {c['seed']}, run on to 30 epochs")
+    ax.legend()
+    fig.tight_layout()
+    fig.savefig(out / "t2_curve.png", dpi=110)
+    plt.close(fig)
+
+    seed = t2["seeds"][0]
+    Xte, yte = data.splits()["test"]
+    first = np.array([np.flatnonzero(yte == k)[0] for k in range(10)])  # one per class
+    ae, _ = train.get("ae", seed)
+    vae, _ = train.get("vae", seed)
+    rows = [("real", Xte[first]),
+            ("autoencoder", latent.decode(ae, latent.encode(ae, Xte[first]))),
+            ("VAE (from μ)", latent.decode(vae, latent.encode(vae, Xte[first])))]
+    picture_rows(rows, "Real and rebuilt test pictures, one per class", out / "t2_rebuild.png")

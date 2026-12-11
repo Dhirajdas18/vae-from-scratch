@@ -36,3 +36,34 @@ def test_report_topic1_shape(tmp_path, monkeypatch):
     assert set(t1["recon_loss"]) == {"mean", "min", "max"}
     assert t1["seeds"] == [0, 1]
     assert drawn == [2000, 2001]  # samples come from default_rng(seed + 2000)
+
+
+def test_report_topic2_shape(tmp_path, monkeypatch):
+    rng = np.random.default_rng(0)
+
+    def fake(n):
+        return rng.random((n, 784), dtype=np.float32), rng.integers(0, 10, n)
+
+    fixed = {"train": fake(200), "val": fake(50), "test": fake(100)}
+    monkeypatch.setattr(data, "splits", lambda: fixed)
+
+    def get(kind, seed, epochs=15):
+        torch.manual_seed(seed)
+        hist = {"train": list(range(epochs, 0, -1)), "val": list(range(epochs, 0, -1))}
+        return train.MODELS[kind]().eval(), hist
+
+    monkeypatch.setattr(train, "get", get)
+    report.topic2(tmp_path, seeds=range(1), charts=False)
+    t2 = json.loads((tmp_path / "data" / "t2.json").read_text())
+    for k in ("elbo", "rec", "kl", "sigma", "code_std"):
+        assert set(t2["vae"][k]) == {"mean", "min", "max"}
+    for k in ("rec", "code_std"):
+        assert set(t2["ae"][k]) == {"mean", "min", "max"}
+    # eps for the test ELBO comes from torch.Generator(seed + 3000)
+    model, _ = get("vae", 0)
+    eps = torch.randn(100, 2, generator=torch.Generator().manual_seed(3000))
+    with torch.no_grad():
+        rec, kl = model.parts(torch.from_numpy(data.splits()["test"][0]), eps)
+    assert abs(t2["vae"]["rec"]["mean"] - rec.item()) < 1e-3
+    assert abs(t2["vae"]["kl"]["mean"] - kl.item()) < 1e-6
+    assert t2["curve"]["val_at_15"] == 16 and t2["curve"]["best_epoch"] == 30

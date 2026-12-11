@@ -56,3 +56,50 @@ def topic1(out: Path = Path("docs"), seeds=range(5), charts: bool = True) -> dic
         from vae import plots
         plots.topic1(out, seeds[0])
     return t1
+
+
+def _elbo_parts(model, X, seed: int) -> tuple[float, float]:
+    """Test (reconstruction, KL) per picture, one eps per picture from Generator(seed + 3000)."""
+    eps = torch.randn(len(X), model.mu.out_features,
+                      generator=torch.Generator().manual_seed(seed + 3000))
+    with torch.no_grad():
+        rec, kl = model.parts(torch.from_numpy(X), eps)
+    return float(rec), float(kl)
+
+
+def topic2(out: Path = Path("docs"), seeds=range(5), charts: bool = True) -> dict:
+    """The VAE: test ELBO split into reconstruction and KL, beside the autoencoder's reconstruction;
+    how spread out the codes are; and the seed-0 validation curve out to 30 epochs."""
+    s = data.splits()
+    Xtr, Xte = s["train"][0], s["test"][0]
+    v = {k: [] for k in ("elbo", "rec", "kl", "sigma", "code_std")}
+    a = {"rec": [], "code_std": []}
+    for seed in seeds:
+        vae, _ = train.get("vae", seed)
+        rec, kl = _elbo_parts(vae, Xte, seed)
+        with torch.no_grad():
+            mu, logvar = (t.numpy() for t in vae.stats(torch.from_numpy(Xtr)))
+        v["elbo"].append(rec + kl)
+        v["rec"].append(rec)
+        v["kl"].append(kl)
+        v["sigma"].append(np.exp(0.5 * logvar).mean())
+        v["code_std"].append(mu.std(0).mean())
+        ae, _ = train.get("ae", seed)
+        a["rec"].append(_recon_loss(ae, Xte))
+        a["code_std"].append(latent.encode(ae, Xtr).std(0).mean())
+    _, hist = train.get("vae", seeds[0], epochs=30)
+    val = hist["val"]
+    best = int(np.argmin(val))
+    t2 = {
+        "seeds": list(seeds),
+        "vae": {k: _agg(x) for k, x in v.items()},
+        "ae": {k: _agg(x) for k, x in a.items()},
+        "curve": {"seed": seeds[0], "train": hist["train"], "val": val, "val_at_15": val[14],
+                  "best_epoch": best + 1, "best_val": val[best], "gap": val[14] - val[best]},
+    }
+    (out / "data").mkdir(parents=True, exist_ok=True)
+    (out / "data" / "t2.json").write_text(json.dumps(t2, indent=1))
+    if charts:
+        from vae import plots
+        plots.topic2(out, t2)
+    return t2
