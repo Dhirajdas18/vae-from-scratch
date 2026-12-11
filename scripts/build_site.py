@@ -1,4 +1,4 @@
-"""Assemble the Pages site: site/ (page, mlp.js, lab items, seed-0 weights) and docs/data."""
+"""Assemble the Pages site: site/ (page, decoder.js, map data, seed-0 decoder) and docs/data."""
 
 import shutil
 from pathlib import Path
