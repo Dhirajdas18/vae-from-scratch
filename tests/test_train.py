@@ -1,0 +1,32 @@
+import numpy as np
+import pytest
+import torch
+
+from vae import data, train
+
+needs_data = pytest.mark.skipif(
+    not data.available(), reason="Fashion-MNIST not cached; set VAE_DOWNLOAD=1 to fetch it")
+
+
+def test_cache_key_changes():
+    base = train.cache_key("ae", **train.SETTINGS)
+    assert len(base) == 8
+    assert train.cache_key("ae", **train.SETTINGS) == base
+    for k, v in (("epochs", 16), ("batch", 64), ("lr", 2e-3), ("latent", 3)):
+        assert train.cache_key("ae", **{**train.SETTINGS, k: v}) != base
+    assert train.cache_key("judge", **train.SETTINGS) != base
+
+
+@needs_data
+def test_train_small_runs():
+    _, hist = train.train("ae", seed=0, epochs=2, limit=512)
+    assert len(hist["val"]) == 2 and np.isfinite(hist["val"]).all()
+    assert hist["val"][1] < hist["val"][0]
+
+
+@needs_data
+def test_same_seed_same_weights():
+    a, _ = train.train("ae", seed=3, epochs=1, limit=512)
+    b, _ = train.train("ae", seed=3, epochs=1, limit=512)
+    for (k, v), w in zip(a.state_dict().items(), b.state_dict().values(), strict=True):
+        assert torch.equal(v, w), k
