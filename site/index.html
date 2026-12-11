@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Clothes from 2 numbers</title>
+  <meta name="description" content="Drag a point over a map of 2 numbers and watch a network draw the piece of clothing it stands for, right in your browser.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&display=swap">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Crect x=%222%22 y=%222%22 width=%2212%22 height=%2212%22 fill=%22%232a78d6%22/%3E%3Ccircle cx=%228%22 cy=%228%22 r=%223%22 fill=%22%231c2733%22/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="lab.css">
+</head>
+<body>
+  <header>
+    <h1>Clothes from 2 numbers</h1>
+    <p>A network learned to squeeze every Fashion-MNIST picture into just 2 numbers, and a second
+      network learned to draw the picture back from them. Each dot on the map is a real test
+      picture, placed at its 2 numbers. Drag the ring anywhere, or move it with the arrow keys:
+      the drawing network, running here in your browser, draws whatever that point stands for,
+      including points no real picture landed on.</p>
+    <p class="source"><a href="https://github.com/Dhirajdas18/vae-from-scratch">Code and findings on GitHub</a></p>
+  </header>
+
+  <main>
+    <div class="stage">
+      <figure class="map">
+        <canvas id="map" tabindex="0" aria-label="Map of 2,000 test pictures by their 2 numbers. Drag, or use the arrow keys to move the ring; hold Shift for bigger steps." aria-describedby="readout"></canvas>
+        <figcaption>
+          <label for="show">Show</label>
+          <select id="show"><option value="-1">no class</option></select>
+          <span>in blue; every other dot stays grey.</span>
+        </figcaption>
+      </figure>
+      <aside class="panel">
+        <canvas id="pic" width="28" height="28" role="img" aria-label="The drawn picture"></canvas>
+        <p class="coords" id="coords">–</p>
+        <p class="readout" id="readout" aria-live="polite">Loading the network…</p>
+      </aside>
+    </div>
+  </main>
+  <script type="module" src="lab.js"></script>
+</body>
+</html>
