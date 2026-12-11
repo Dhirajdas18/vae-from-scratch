@@ -39,13 +39,16 @@ def grid(n: int = 12, lo: float = 0.05, hi: float = 0.95) -> np.ndarray:
 def nearest(A: np.ndarray, B: np.ndarray, chunk: int = 500) -> tuple[np.ndarray, np.ndarray]:
     """For each row of A, the index of and Euclidean distance to its nearest row of B.
     |a - b|^2 = |a|^2 - 2 a.b + |b|^2 in float64, chunked over A
-    (500 x 55,000 x 8 bytes = 220 MB per chunk)."""
+    (one 500 x 55,000 float64 block = 220 MB, updated in place; plus B as float64, 345 MB)."""
     A, B = np.asarray(A, np.float64), np.asarray(B, np.float64)
     bb = (B**2).sum(1)
     idx, dist = [], []
     for s in range(0, len(A), chunk):
         a = A[s:s + chunk]
-        d2 = (a**2).sum(1)[:, None] - 2 * a @ B.T + bb
+        d2 = a @ B.T
+        d2 *= -2
+        d2 += (a**2).sum(1)[:, None]
+        d2 += bb
         i = d2.argmin(1)
         idx.append(i)
         dist.append(np.sqrt(np.clip(d2[np.arange(len(a)), i], 0, None)))  # rounding can dip below 0

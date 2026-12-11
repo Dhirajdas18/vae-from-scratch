@@ -70,7 +70,13 @@ function drawPic() {
 }
 
 const gctx = $("grid").getContext("2d"), gimg = gctx.createImageData(336, 336);
-async function drawGrid() {
+function drawGrid() {
+  return paintGrid().catch(() => {
+    gctx.clearRect(0, 0, 336, 336);
+    $("grid-note").textContent = "Could not load the grid. Reload the page to try again.";
+  });
+}
+async function paintGrid() {
   const g = await gridPts, n = g.n;
   for (let c = 0; c < n * n; c++) {
     const x = decode(p, g.z[c]), ox = (c % n) * 28, oy = Math.floor(c / n) * 28;
@@ -84,7 +90,8 @@ async function drawGrid() {
 }
 $("grid").addEventListener("click", async (ev) => {
   const r = ev.currentTarget.getBoundingClientRect();  // read before await: currentTarget is reset after
-  const g = await gridPts;
+  const g = await gridPts.catch(() => null);
+  if (!g) return;
   const col = clamp(Math.floor((ev.clientX - r.left) / r.width * g.n), 0, g.n - 1);
   const row = clamp(Math.floor((ev.clientY - r.top) / r.height * g.n), 0, g.n - 1);
   z = [clamp(g.z[row * g.n + col][0], x0, x1), clamp(g.z[row * g.n + col][1], y0, y1)];

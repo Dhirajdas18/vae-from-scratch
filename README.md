@@ -107,7 +107,7 @@ real picture was given.
 The VAE fills the grid with shoes on the left, bags at the top and shirts, coats and trousers on
 the right, with a faint seam around z₁ ≈ −0.3 where the shoes meet the garments. The plain
 autoencoder's codes spread about 3 times wider (topic 2), so the same 144 points cover only the middle of its map; in seed 0 that is
-mostly high heels and faint smudges.
+high heels, faint smudges and a few blurry tops.
 
 ![Where test pictures land, VAE](docs/t3_map.png)
 
@@ -121,7 +121,8 @@ mostly high heels and faint smudges.
 | **VAE, decoded from N(0, I) points** | **49.4%** (46.7–52.0) | **2.14** (2.11–2.19) |
 | VAE, the 144-point grid | 47.1% (45.1–50.7) | 2.13 (2.10–2.17) |
 
-N(0, I) points are the same 1,000 draws for both networks.
+N(0, I) points are the same 1,000 draws for both networks. Autoencoder rows 1–2 come from topic 1's
+report (`t1.json`), the rest from this topic's (`t3.json`).
 
 - **The VAE makes the bell curve the right place to sample.** Its N(0, I) dreams spread over the
   classes almost like real pictures (2.14 vs 2.28); the autoencoder's pile into a few (1.36).
