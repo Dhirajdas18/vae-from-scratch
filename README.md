@@ -67,7 +67,8 @@ is 0 only when μ = 0 and σ = 1. Together, rebuild + KL is the negative *ELBO*.
 
 The closed-form KL agrees with a Monte Carlo estimate (200,000 draws, within 4 standard errors), and
 the backpropagation by hand through the sampling step (`vae/numpy_vae.py`) matches PyTorch's
-autograd to 1e-10 when both get the same ε, with no overflow even when log σ² is pushed to about ±30.
+autograd to 1e-10 when both get the same ε. Pushed to log σ² of about ±30, both still give finite
+losses and gradients.
 
 | Test loss, nats per picture (5 networks: mean, min–max) | rebuild | KL | total |
 |---|---|---|---|
@@ -77,7 +78,8 @@ autograd to 1e-10 when both get the same ε, with no overflow even when log σ²
 ![Real and rebuilt](docs/t2_rebuild.png)
 
 - **The KL term costs little rebuilding.** The VAE rebuilds test pictures only 1.8 nats worse than
-  the plain autoencoder; by eye the two rows above are almost the same.
+  the plain autoencoder, even though its loss decodes a drawn code z = μ + εσ, not the fixed code
+  the autoencoder uses. The rows above decode the VAE from μ.
 - **The codes now sit near the bell curve.** The spread of the codes (standard deviation of μ per
   axis, training pictures) is 1.25 (1.22–1.27), against 3.83 (3.58–4.05) for the autoencoder: the
   KL term pulls the map in around (0, 0). Whether random points now decode into good clothes is

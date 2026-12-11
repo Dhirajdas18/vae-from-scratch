@@ -10,7 +10,8 @@ const loaded = {};  // kind -> promise of [decoder weights, map], fetched once o
 function fetchModel(kind) {
   loaded[kind] ??= Promise.all([`weights/${kind}-s0.json`, `data/map-${kind}.json`].map((u) =>
     fetch(u).then((r) => { if (!r.ok) throw new Error(`${u}: ${r.status}`); return r.json(); })))
-    .then(([w, m]) => [decodeWeights(w), m]);
+    .then(([w, m]) => [decodeWeights(w), m])
+    .catch((e) => { delete loaded[kind]; throw e; });  // a failed fetch may be retried
   return loaded[kind];
 }
 let kind = "ae", p, map, x0, x1, y0, y1;
@@ -111,12 +112,18 @@ canvas.addEventListener("keyup", (ev) => { if (ev.key.startsWith("Arrow")) annou
 $("show").addEventListener("change", (ev) => { show = Number(ev.target.value); render(); });
 for (const r of document.querySelectorAll("input[name=model]")) {
   r.addEventListener("change", async () => {
-    if (!(await useModel(r.value))) return;
+    try {
+      if (!(await useModel(r.value))) return;
+    } catch {
+      $("readout").textContent = `Could not load the ${NAMES[r.value]}. Check the connection and pick it again.`;
+      return;
+    }
     render();
     announce();
   });
 }
-await useModel("ae");
+// the browser may restore the last checked radio on reload: start with whichever is checked
+await useModel(document.querySelector("input[name=model]:checked").value);
 new ResizeObserver(() => { size(); render(); }).observe(canvas);
 size();
 render();
