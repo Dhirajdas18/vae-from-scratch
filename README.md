@@ -12,7 +12,7 @@ Idea from a Neuron post.
 ## Features
 
 - [x] Plain autoencoder with 2 numbers: where real clothes land, and what random points decode to
-- [ ] The VAE: sampling with the reparameterization trick, the KL penalty, the loss by hand
+- [x] The VAE: sampling with the reparameterization trick, the KL penalty, the loss by hand
 - [ ] Dreaming: a 12×12 grid of new clothes and the map of where real clothes land
 - [ ] Walking between clothes, and the β knob
 - [ ] More numbers: 2 vs 8 vs 32
@@ -56,6 +56,44 @@ the 10 classes (0 = all one class, 2.30 = perfectly even).
 - **Rebuilt pictures are blurry:** 2 numbers keep the outline and shade, not the print on a
   T-shirt or the strap of a bag (test loss 255.2 nats per picture, 255.1–255.5).
 
+## The VAE
+
+The VAE's encoder gives two things per latent number instead of one: a mean μ and a log-variance
+log σ² (one extra 512 → 2 layer, 807,700 weights in all). Training draws a code near μ,
+z = μ + ε·σ with ε a standard normal number (the *reparameterization step*: the randomness sits in
+ε, so gradients still flow to μ and σ). The loss adds a second term to the rebuild error: the KL
+divergence from N(μ, σ²) to the standard bell curve N(0, 1), ½ Σ (μ² + σ² − 1 − log σ²), which
+is 0 only when μ = 0 and σ = 1. Together, rebuild + KL is the negative *ELBO*.
+
+The closed-form KL agrees with a Monte Carlo estimate (200,000 draws, within 4 standard errors), and
+the backpropagation by hand through the sampling step (`vae/numpy_vae.py`) matches PyTorch's
+autograd to 1e-10 when both get the same ε, with no overflow even when log σ² is pushed to about ±30.
+
+| Test loss, nats per picture (5 networks: mean, min–max) | rebuild | KL | total |
+|---|---|---|---|
+| plain autoencoder | 255.2 (255.1–255.5) | – | 255.2 |
+| VAE | 257.0 (256.1–257.4) | 6.37 (6.27–6.49) | 263.4 (262.5–263.7) |
+
+![Real and rebuilt](docs/t2_rebuild.png)
+
+- **The KL term costs little rebuilding.** The VAE rebuilds test pictures only 1.8 nats worse than
+  the plain autoencoder; by eye the two rows above are almost the same.
+- **The codes now sit near the bell curve.** The spread of the codes (standard deviation of μ per
+  axis, training pictures) is 1.25 (1.22–1.27), against 3.83 (3.58–4.05) for the autoencoder: the
+  KL term pulls the map in around (0, 0). Whether random points now decode into good clothes is
+  measured in the next topic.
+- **Each picture still gets a sharp spot, not a blur.** The average σ is 0.059 (0.057–0.061), far
+  below the bell curve's 1: the rebuild term wants precise codes, and with only 2 numbers it wins
+  most of that argument with the KL term.
+
+![Loss per epoch](docs/t2_curve.png)
+
+15 epochs (the original post's) is not the end of training: run on, seed 0's validation loss goes
+from 263.4 at epoch 15 to its best, 261.4, at epoch 28 (1.96 nats, 0.7%, lower). Every number here
+uses 15 epochs, fixed before testing.
+
+The live lab can switch between the two networks.
+
 ## Quick start
 
 ```bash
@@ -63,6 +101,7 @@ uv sync
 VAE_DOWNLOAD=1 uv run pytest -q    # first run fetches Fashion-MNIST (pinned by SHA-256)
 uv run vae train --kind ae --seed 0  # one autoencoder, validation loss per epoch (about 10 seconds)
 uv run vae report 1                # trains 5 autoencoders and the judge if not cached, rebuilds docs/
+uv run vae report 2                # trains 5 VAEs (and seed 0 to 30 epochs) if not cached
 ```
 
 ```python
@@ -79,8 +118,8 @@ pictures = latent.decode(model, Z)      # drawn back
 | Module | What it does |
 |---|---|
 | `vae/data.py` | Loads Fashion-MNIST (official files, pinned by SHA-256), fixed 55,000 / 5,000 split |
-| `vae/models.py` | The networks in PyTorch: the autoencoder (encoder, decoder, loss) |
-| `vae/numpy_ae.py` | The same forward pass, loss and backpropagation by hand in NumPy, to check autograd |
+| `vae/models.py` | The networks in PyTorch: the autoencoder and the VAE (encoder, decoder, loss, KL) |
+| `vae/numpy_ae.py`, `vae/numpy_vae.py` | The same forward passes, losses and backpropagation by hand in NumPy, to check autograd |
 | `vae/train.py` | Mini-batch Adam on CPU; weights cached per settings and seed in `runs/` |
 | `vae/judge.py` | The judge: a classifier trained once on real pictures, frozen |
 | `vae/latent.py` | Encode, fit a Gaussian to codes, sample from it, decode |
