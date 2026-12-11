@@ -13,7 +13,7 @@ Idea from a Neuron post.
 
 - [x] Plain autoencoder with 2 numbers: where real clothes land, and what random points decode to
 - [x] The VAE: sampling with the reparameterization trick, the KL penalty, the loss by hand
-- [ ] Dreaming: a 12×12 grid of new clothes and the map of where real clothes land
+- [x] Dreaming: a 12×12 grid of new clothes and the map of where real clothes land
 - [ ] Walking between clothes, and the β knob
 - [ ] More numbers: 2 vs 8 vs 32
 - [ ] Ask for a class: the conditional VAE
@@ -96,6 +96,59 @@ uses 15 epochs, fixed before testing.
 
 The live lab can switch between the two networks.
 
+## Dreaming: the grid and the map
+
+The 144 points below are fixed by a rule, not picked: 12 values per axis at the bell curve's
+5th to 95th percentiles, the same for both networks. Every picture is decoded from 2 numbers no
+real picture was given.
+
+![The same 144 points, decoded by each network](docs/t3_grids.png)
+
+The VAE fills the grid with shoes on the left, bags at the top and shirts, coats and trousers on
+the right, with a faint seam around z₁ ≈ −0.3 where the shoes meet the garments. The plain
+autoencoder's codes spread about 3 times wider (topic 2), so the same 144 points cover only the middle of its map; in seed 0 that is
+mostly high heels and faint smudges.
+
+![Where test pictures land, VAE](docs/t3_map.png)
+
+| Pictures (5 networks: mean, min–max) | judge ≥ 90% sure | spread of its calls |
+|---|---|---|
+| real test pictures | 72.0% | 2.28 |
+| autoencoder, decoded from N(0, I) points | 46.1% (35.6–53.2) | 1.36 (1.15–1.57) |
+| autoencoder, Gaussian fitted to its codes | 49.5% (45.6–54.3) | 2.15 (2.09–2.16) |
+| autoencoder, the 144-point grid | 45.8% (34.7–51.4) | 1.35 (1.17–1.56) |
+| VAE, test pictures rebuilt (from μ) | 51.4% (47.3–55.5) | 2.20 (2.17–2.24) |
+| **VAE, decoded from N(0, I) points** | **49.4%** (46.7–52.0) | **2.14** (2.11–2.19) |
+| VAE, the 144-point grid | 47.1% (45.1–50.7) | 2.13 (2.10–2.17) |
+
+N(0, I) points are the same 1,000 draws for both networks.
+
+- **The VAE makes the bell curve the right place to sample.** Its N(0, I) dreams spread over the
+  classes almost like real pictures (2.14 vs 2.28); the autoencoder's pile into a few (1.36).
+- **It does not make sharper clothes.** The judge is about as sure of the VAE's dreams (49.4%) as of
+  the autoencoder's decodes from a Gaussian fitted to its own codes (49.5%). With 2 numbers, the
+  VAE's gain is a known shape to sample from, not better pictures.
+
+**Not copies.** For each decode, the pixel distance to its nearest of the 55,000 training pictures,
+against the same distance for real test pictures (which the networks never saw):
+
+| Pictures (5 networks) | median distance | nearer than 95% of real test pictures | closest |
+|---|---|---|---|
+| real test pictures | 3.49 | – | 0.08 |
+| VAE, test pictures rebuilt (from μ) | 2.75 (2.73–2.76) | 7.4% (7.0–7.9) | 1.42 (1.40–1.47) |
+| VAE, the 144-point grid | 2.60 (2.53–2.73) | 13.5% (9.7–20.1) | 1.46 (1.42–1.52) |
+| VAE, decoded from N(0, I) points | 2.65 (2.56–2.77) | 14.0% (11.3–16.2) | 1.45 (1.39–1.52) |
+
+![Dreams and their nearest training pictures](docs/t3_copies.png)
+
+- **No dream is a copy.** None comes closer than 1.39 to any training picture, while some real test
+  pictures sit 0.08 from one (near-duplicates inside Fashion-MNIST).
+- **Being blurry makes them look near.** Dreams sit nearer to training pictures than real pictures
+  do (median 2.65 vs 3.49), but so do the rebuilds of test pictures the network never trained on
+  (2.75): a smooth average shape is near many pictures without copying any.
+
+The live lab shows the same grid for either network and has a random dream button.
+
 ## Quick start
 
 ```bash
@@ -104,6 +157,7 @@ VAE_DOWNLOAD=1 uv run pytest -q    # first run fetches Fashion-MNIST (pinned by 
 uv run vae train --kind ae --seed 0  # one autoencoder, validation loss per epoch (about 10 seconds)
 uv run vae report 1                # trains 5 autoencoders and the judge if not cached, rebuilds docs/
 uv run vae report 2                # trains 5 VAEs (and seed 0 to 30 epochs) if not cached
+uv run vae report 3                # the grid, the VAE map, dreams judged and checked against copies
 ```
 
 ```python
@@ -124,7 +178,7 @@ pictures = latent.decode(model, Z)      # drawn back
 | `vae/numpy_ae.py`, `vae/numpy_vae.py` | The same forward passes, losses and backpropagation by hand in NumPy, to check autograd |
 | `vae/train.py` | Mini-batch Adam on CPU; weights cached per settings and seed in `runs/` |
 | `vae/judge.py` | The judge: a classifier trained once on real pictures, frozen |
-| `vae/latent.py` | Encode, fit a Gaussian to codes, sample from it, decode |
+| `vae/latent.py` | Encode, fit a Gaussian to codes, sample from it, decode; the fixed grid; nearest training picture |
 | `vae/report.py`, `vae/cli.py` | `vae report <topic>` and `vae train`: charts and the numbers behind them in `docs/` |
 | `site/decoder.js` | The decoder in JavaScript for the live lab, tested against PyTorch through Node |
 
