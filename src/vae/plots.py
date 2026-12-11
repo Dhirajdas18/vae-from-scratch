@@ -147,3 +147,50 @@ def topic2(out: Path, t2: dict) -> None:
             ("autoencoder", latent.decode(ae, latent.encode(ae, Xte[first]))),
             ("VAE (from μ)", latent.decode(vae, latent.encode(vae, Xte[first])))]
     picture_rows(rows, "Real and rebuilt test pictures, one per class", out / "t2_rebuild.png")
+
+
+def grids(panels: list[tuple[str, np.ndarray]], G: np.ndarray, title: str, path: Path) -> None:
+    """Side-by-side 12x12 mosaics of decodes (144, 784) in grid order, axes labelled with the z
+    value at each cell's centre."""
+    style()
+    n = int(round(len(G) ** 0.5))
+    q = G[:n, 0]
+    fig, axes = plt.subplots(1, len(panels), figsize=(6.2 * len(panels), 6.6))
+    for ax, (label, pics) in zip(np.atleast_1d(axes), panels, strict=True):
+        mosaic = (1 - pics.reshape(n, n, 28, 28)).transpose(0, 2, 1, 3).reshape(n * 28, n * 28)
+        ax.imshow(mosaic, cmap="gray", vmin=0, vmax=1)
+        ticks = np.arange(n) * 28 + 13.5
+        ax.set_xticks(ticks[::2], [f"{v:.1f}" for v in q[::2]])
+        ax.set_yticks(ticks[::2], [f"{v:.1f}" for v in q[::-1][::2]])
+        ax.set_xlabel("z₁")
+        ax.set_ylabel("z₂")
+        ax.grid(False)
+        ax.set_title(label, fontsize=11)
+        ax.tick_params(labelsize=8, length=0)
+        for side in ax.spines.values():
+            side.set_visible(False)
+    fig.suptitle(title, x=0.01, ha="left", fontsize=13, fontweight="semibold", color=TEXT)
+    fig.tight_layout()
+    fig.savefig(path, dpi=110)
+    plt.close(fig)
+
+
+def topic3(out: Path, seed: int) -> None:
+    from vae import data, latent, train
+
+    s = data.splits()
+    Xtr = s["train"][0]
+    Xte, yte = s["test"]
+    vae, _ = train.get("vae", seed)
+    ae, _ = train.get("ae", seed)
+    G = latent.grid()
+    grids([("VAE", latent.decode(vae, G)), ("plain autoencoder", latent.decode(ae, G))], G,
+          "The same 144 points, decoded by each network (12 × 12 grid at bell-curve quantiles)",
+          out / "t3_grids.png")
+    map_panels(latent.encode(vae, Xte), yte,
+               "Where the 10,000 test pictures land in 2 numbers (VAE, at μ)", out / "t3_map.png")
+    dreams = latent.decode(vae, np.random.default_rng(seed + 2000).standard_normal((12, 2)))
+    idx, _ = latent.nearest(dreams, Xtr)
+    picture_rows([("VAE dream\nN(0, I)", dreams), ("nearest\ntraining picture", Xtr[idx])],
+                 "Random dreams and the closest picture the network was trained on",
+                 out / "t3_copies.png")

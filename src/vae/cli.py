@@ -12,7 +12,7 @@ def main() -> None:
     t.add_argument("--seed", type=int, default=0)
     t.add_argument("--epochs", type=int, default=15)
     r = sub.add_parser("report")
-    r.add_argument("topic", type=int, choices=[1, 2])
+    r.add_argument("topic", type=int, choices=[1, 2, 3])
     r.add_argument("--out", type=Path, default=Path("docs"))
     a = ap.parse_args()
     if a.cmd == "train":

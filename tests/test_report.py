@@ -67,3 +67,37 @@ def test_report_topic2_shape(tmp_path, monkeypatch):
     assert abs(t2["vae"]["rec"]["mean"] - rec.item()) < 1e-3
     assert abs(t2["vae"]["kl"]["mean"] - kl.item()) < 1e-6
     assert t2["curve"]["val_at_15"] == 16 and t2["curve"]["best_epoch"] == 30
+
+
+def test_report_topic3_shape(tmp_path, monkeypatch):
+    rng = np.random.default_rng(0)
+
+    def fake(n):
+        return rng.random((n, 784), dtype=np.float32), rng.integers(0, 10, n)
+
+    fixed = {"train": fake(300), "val": fake(50), "test": fake(120)}
+    monkeypatch.setattr(data, "splits", lambda: fixed)
+
+    def get(kind, seed, epochs=15):
+        torch.manual_seed(seed)
+        return train.MODELS[kind]().eval(), {"train": [1.0], "val": [1.0]}
+
+    monkeypatch.setattr(train, "get", get)
+    torch.manual_seed(0)
+    monkeypatch.setattr(judge, "get", lambda: judge.build().eval())
+    drawn = []
+    real_rng = np.random.default_rng
+    monkeypatch.setattr(report.np.random, "default_rng",
+                        lambda s=None: drawn.append(s) or real_rng(s))
+
+    report.topic3(tmp_path, seeds=range(2), charts=False)
+    t3 = json.loads((tmp_path / "data" / "t3.json").read_text())
+    for row in ("vae_recon", "vae_prior", "vae_grid", "ae_grid"):
+        for m in ("sure", "spread"):
+            assert set(t3["judge"][row][m]) == {"mean", "min", "max"}
+    assert set(t3["copies"]["reference"]) == {"median", "p5", "min"}
+    for row in ("vae_recon", "vae_grid", "vae_prior"):  # rebuilt test pictures: the blur control
+        for m in ("median", "close", "min"):
+            assert set(t3["copies"][row][m]) == {"mean", "min", "max"}
+            assert 0 <= t3["copies"][row]["close"]["min"] <= 1
+    assert drawn == [2000, 2001]  # the same N(0, I) draws as topic 1's prior row

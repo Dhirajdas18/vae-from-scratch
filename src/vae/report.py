@@ -103,3 +103,48 @@ def topic2(out: Path = Path("docs"), seeds=range(5), charts: bool = True) -> dic
         from vae import plots
         plots.topic2(out, t2)
     return t2
+
+
+def topic3(out: Path = Path("docs"), seeds=range(5), charts: bool = True) -> dict:
+    """Dreaming: what the judge makes of VAE decodes (rebuilt, random N(0, I) points, the fixed
+    12x12 grid) and of the autoencoder's grid; and whether decodes are near-copies of training
+    pictures, against how near a real unseen (test) picture gets."""
+    s = data.splits()
+    Xtr, Xte = s["train"][0], s["test"][0]
+    jm = judge.get()
+    G = latent.grid()
+    _, ref = latent.nearest(Xte, Xtr)
+    p5 = float(np.percentile(ref, 5))
+    rows = {k: [] for k in ("vae_recon", "vae_prior", "vae_grid", "ae_grid")}
+    # rebuilt test pictures cannot be copies of training ones: they show what blur alone does
+    copies = {k: {"median": [], "close": [], "min": []}
+              for k in ("vae_recon", "vae_grid", "vae_prior")}
+    for seed in seeds:
+        vae, _ = train.get("vae", seed)
+        ae, _ = train.get("ae", seed)
+        prior = np.random.default_rng(seed + 2000).standard_normal((N_DREAMS, 2))  # = topic 1's
+        pics = {"vae_recon": latent.decode(vae, latent.encode(vae, Xte)),
+                "vae_prior": latent.decode(vae, prior),
+                "vae_grid": latent.decode(vae, G),
+                "ae_grid": latent.decode(ae, G)}
+        for k, X in pics.items():
+            rows[k].append(judge.verdict(X, jm))
+        for k in copies:
+            _, d = latent.nearest(pics[k], Xtr)
+            copies[k]["median"].append(np.median(d))
+            copies[k]["close"].append((d < p5).mean())
+            copies[k]["min"].append(d.min())
+    t3 = {
+        "seeds": list(seeds),
+        "judge": {k: {m: _agg([r[m] for r in v]) for m in ("sure", "spread")}
+                  for k, v in rows.items()},
+        "copies": {"reference": {"median": float(np.median(ref)), "p5": p5,
+                                 "min": float(ref.min())}}
+        | {k: {m: _agg(v) for m, v in c.items()} for k, c in copies.items()},
+    }
+    (out / "data").mkdir(parents=True, exist_ok=True)
+    (out / "data" / "t3.json").write_text(json.dumps(t3, indent=1))
+    if charts:
+        from vae import plots
+        plots.topic3(out, seeds[0])
+    return t3
