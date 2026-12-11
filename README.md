@@ -29,7 +29,8 @@ in NumPy (`vae/numpy_ae.py`) and matches PyTorch's autograd to 1e-10.
 ![Where test pictures land](docs/t1_map.png)
 
 Each class gathers in its own region, but nothing asks the codes to fill any particular shape:
-they spread over roughly −8 to +10 on each axis (average spread 3.83 per axis, 5 networks).
+with seed 0 they run from about −8 to +10 across and −7 to +4 up and down (average standard
+deviation 3.83 per axis over the 5 networks).
 
 To judge pictures without looking at them one by one, a separate classifier (the *judge*, trained on
 real pictures only, 86.2% test accuracy) labels each picture and says how sure it is. Two numbers
@@ -45,11 +46,11 @@ the 10 classes (0 = all one class, 2.30 = perfectly even).
 
 ![Real, rebuilt and random](docs/t1_dreams.png)
 
-- **Random points from the standard bell curve mostly miss.** N(0, I) covers only the middle of a
-  map that is about 4 times wider, so the decodes pile into a few classes (spread 1.36 vs 2.28)
-  and many are faint smudges between regions.
-- **Fitted to its own codes, the plain autoencoder does better than "junk".** The judge is as sure
-  about these decodes (49.5%) as about pictures the autoencoder rebuilt from real ones (54.2%).
+- **Random points from the standard bell curve land in too few places.** N(0, I) covers only the
+  middle of a map about 4 times wider, so the judge's calls pile into a few classes (spread 1.36
+  vs 2.28 for real pictures). In the chart above, several of these decodes are faint smudges.
+- **Fitted to its own codes, the plain autoencoder does better than "junk".** The judge is nearly as
+  sure about these decodes (49.5%) as about pictures the autoencoder rebuilt from real ones (54.2%).
   With only 2 numbers the gaps are smaller than the usual story says; the real problem is that
   the codes have no known shape to sample from. The VAE gives them one.
 - **Rebuilt pictures are blurry:** 2 numbers keep the outline and shade, not the print on a
