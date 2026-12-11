@@ -31,9 +31,10 @@ console.log(JSON.stringify(d.Z.map((z) => Array.from(decode(p, z)))));
     return np.array(json.loads(res.stdout))
 
 
-def test_decoder_js_matches_torch(tmp_path):
-    w = json.loads((SITE / "weights" / "ae-s0.json").read_text())
-    m = models.AE()
+@pytest.mark.parametrize("kind", ["ae", "vae"])
+def test_decoder_js_matches_torch(kind, tmp_path):
+    w = json.loads((SITE / "weights" / f"{kind}-s0.json").read_text())
+    m = models.AE()  # same decoder shape and keys as the VAE's
     m.decoder.load_state_dict(site_data.decoder_state(w))
     Z = np.random.default_rng(0).normal(0, 4, (50, 2))
     assert np.abs(_js(w, Z, tmp_path) - latent.decode(m, Z)).max() < 1e-3

@@ -18,11 +18,17 @@
       network learned to draw the picture back from them. Each dot on the map is a real test
       picture, placed at its 2 numbers. Drag the ring anywhere, or move it with the arrow keys:
       the drawing network, running here in your browser, draws whatever that point stands for,
-      including points no real picture landed on.</p>
+      including points no real picture landed on. Switch networks to compare a plain autoencoder with
+      a VAE, which is also trained to keep its codes packed around (0, 0).</p>
     <p class="source"><a href="https://github.com/Dhirajdas18/vae-from-scratch">Code and findings on GitHub</a></p>
   </header>
 
   <main>
+    <fieldset class="model">
+      <legend>Network</legend>
+      <label><input type="radio" name="model" value="ae" checked> plain autoencoder</label>
+      <label><input type="radio" name="model" value="vae"> VAE</label>
+    </fieldset>
     <div class="stage">
       <figure class="map">
         <canvas id="map" tabindex="0" aria-label="Map of 2,000 test pictures by their 2 numbers. Drag, or use the arrow keys to move the ring; hold Shift for bigger steps." aria-describedby="readout"></canvas>

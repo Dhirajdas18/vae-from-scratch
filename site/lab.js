@@ -5,15 +5,27 @@ const CLASSES = ["T-shirt", "Trouser", "Pullover", "Dress", "Coat",
 const $ = (id) => document.getElementById(id);
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
-const [w, map] = await Promise.all(["weights/ae-s0.json", "data/map-ae.json"].map((u) =>
-  fetch(u).then((r) => { if (!r.ok) throw new Error(`${u}: ${r.status}`); return r.json(); })));
-const p = decodeWeights(w);
-const [[x0, x1], [y0, y1]] = map.range;
+const NAMES = { ae: "plain autoencoder", vae: "VAE" };
+const loaded = {};  // kind -> promise of [decoder weights, map], fetched once on first use
+function fetchModel(kind) {
+  loaded[kind] ??= Promise.all([`weights/${kind}-s0.json`, `data/map-${kind}.json`].map((u) =>
+    fetch(u).then((r) => { if (!r.ok) throw new Error(`${u}: ${r.status}`); return r.json(); })))
+    .then(([w, m]) => [decodeWeights(w), m]);
+  return loaded[kind];
+}
+let kind = "ae", p, map, x0, x1, y0, y1;
+async function useModel(k) {
+  const [weights, m] = await fetchModel(k);
+  if (document.querySelector("input[name=model]:checked").value !== k) return false;  // switched again meanwhile
+  kind = k; p = weights; map = m;
+  [[x0, x1], [y0, y1]] = map.range;
+  z = [...map.z[map.label.indexOf(0)]];  // start on a real T-shirt
+  return true;
+}
 const canvas = $("map"), ctx = canvas.getContext("2d");
 const pic = $("pic").getContext("2d"), img = pic.createImageData(28, 28);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
-const first = map.label.indexOf(0);
-let z = [...map.z[first]];  // start on a real T-shirt
+let z;
 let show = -1;
 
 for (const [i, name] of CLASSES.entries()) $("show").add(new Option(name, i));
@@ -75,7 +87,7 @@ function render() {
   });
 }
 function announce() {
-  $("readout").textContent = `At z₁ ${fmt(z[0])}, z₂ ${fmt(z[1])}. Nearby real pictures are mostly ${nearby()}.`;
+  $("readout").textContent = `${NAMES[kind]}: at z₁ ${fmt(z[0])}, z₂ ${fmt(z[1])}. Nearby real pictures are mostly ${nearby()}.`;
 }
 
 function moveTo(ev) {
@@ -97,6 +109,14 @@ canvas.addEventListener("keydown", (ev) => {
 });
 canvas.addEventListener("keyup", (ev) => { if (ev.key.startsWith("Arrow")) announce(); });
 $("show").addEventListener("change", (ev) => { show = Number(ev.target.value); render(); });
+for (const r of document.querySelectorAll("input[name=model]")) {
+  r.addEventListener("change", async () => {
+    if (!(await useModel(r.value))) return;
+    render();
+    announce();
+  });
+}
+await useModel("ae");
 new ResizeObserver(() => { size(); render(); }).observe(canvas);
 size();
 render();

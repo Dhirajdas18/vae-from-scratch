@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 from vae import site_data
 
@@ -20,10 +21,11 @@ def test_weights_roundtrip():
         np.testing.assert_allclose(back[k].numpy(), v.numpy(), atol=2e-3)
 
 
-def test_site_files():
-    w = json.loads((SITE / "weights" / "ae-s0.json").read_text())
+@pytest.mark.parametrize("kind", ["ae", "vae"])
+def test_site_files(kind):
+    w = json.loads((SITE / "weights" / f"{kind}-s0.json").read_text())
     assert set(w) == {"0.weight", "0.bias", "2.weight", "2.bias"}
-    m = json.loads((SITE / "data" / "map-ae.json").read_text())
+    m = json.loads((SITE / "data" / f"map-{kind}.json").read_text())
     assert len(m["z"]) == len(m["label"]) == 2000
     assert np.bincount(m["label"], minlength=10).tolist() == [200] * 10
     (x0, x1), (y0, y1) = m["range"]

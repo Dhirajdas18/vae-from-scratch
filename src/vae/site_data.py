@@ -1,4 +1,5 @@
-"""Files the lab loads: the seed-0 decoder as base64 float16, and 2,000 test pictures' codes."""
+"""Files the lab loads: each seed-0 decoder (autoencoder, VAE) as base64 float16, and 2,000
+test pictures' codes per model."""
 
 import base64
 import json
@@ -34,7 +35,9 @@ def map_json(Z: np.ndarray, y: np.ndarray, per_class: int = 200) -> dict:
 def write(out: Path = Path("site")) -> None:
     (out / "data").mkdir(parents=True, exist_ok=True)
     (out / "weights").mkdir(parents=True, exist_ok=True)
-    model, _ = train.get("ae", 0)
     Xte, yte = data.splits()["test"]
-    (out / "weights" / "ae-s0.json").write_text(json.dumps(decoder_json(model)))
-    (out / "data" / "map-ae.json").write_text(json.dumps(map_json(latent.encode(model, Xte), yte)))
+    for kind in ("ae", "vae"):  # seed 0 always (fixed rule); the VAE map places each picture at mu
+        model, _ = train.get(kind, 0)
+        (out / "weights" / f"{kind}-s0.json").write_text(json.dumps(decoder_json(model)))
+        (out / "data" / f"map-{kind}.json").write_text(
+            json.dumps(map_json(latent.encode(model, Xte), yte)))
