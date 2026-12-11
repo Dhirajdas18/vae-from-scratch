@@ -13,6 +13,7 @@ from vae import data, models
 SETTINGS = {"epochs": 15, "batch": 128, "lr": 1e-3, "latent": 2, "split": data.SPLIT,
             "loss": "bce-logits sum / n"}
 RUNS = Path(os.environ.get("VAE_RUNS", "runs"))
+MODELS = {"ae": models.AE, "vae": models.VAE}
 
 
 def cache_key(kind: str, **settings) -> str:
@@ -45,19 +46,19 @@ def fit(model: torch.nn.Module, loss: Callable, train_xy: tuple, val_xy: tuple, 
     return hist
 
 
-def _ae_loss(model, x, _y):
-    return model.loss(x)
+def _loss(model, x, _y):
+    return model.loss(x)  # VAE: one fresh eps per picture from torch's global generator
 
 
 def train(kind: str = "ae", seed: int = 0, epochs: int = SETTINGS["epochs"],
           limit: int | None = None) -> tuple[torch.nn.Module, dict]:
-    if kind != "ae":
+    if kind not in MODELS:
         raise ValueError(f"unknown kind {kind!r}")
     s = data.splits()
     tr, va = (tuple(a[:limit] for a in s[k]) for k in ("train", "val"))
     torch.manual_seed(seed)
-    model = models.AE(SETTINGS["latent"])
-    hist = fit(model, _ae_loss, tr, va, seed, epochs, SETTINGS["batch"], SETTINGS["lr"])
+    model = MODELS[kind](SETTINGS["latent"])
+    hist = fit(model, _loss, tr, va, seed, epochs, SETTINGS["batch"], SETTINGS["lr"])
     return model.eval(), hist
 
 
@@ -68,14 +69,15 @@ def save(path: Path, model: torch.nn.Module, hist: dict) -> None:
     tmp.replace(path)  # a half-written file never looks like a finished run
 
 
-def get(kind: str = "ae", seed: int = 0) -> tuple[torch.nn.Module, dict]:
-    path = RUNS / f"{kind}-s{seed}-{cache_key(kind, **SETTINGS)}.pt"
+def get(kind: str = "ae", seed: int = 0, epochs: int = SETTINGS["epochs"]
+        ) -> tuple[torch.nn.Module, dict]:
+    path = RUNS / f"{kind}-s{seed}-{cache_key(kind, **{**SETTINGS, 'epochs': epochs})}.pt"
     if path.exists():
         saved = torch.load(path, weights_only=True)
-        model = models.AE(SETTINGS["latent"])
+        model = MODELS[kind](SETTINGS["latent"])
         model.load_state_dict(saved["state"])
         return model.eval(), saved["history"]
-    model, hist = train(kind, seed)
+    model, hist = train(kind, seed, epochs)
     save(path, model, hist)
     return model, hist
 

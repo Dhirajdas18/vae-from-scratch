@@ -1,4 +1,4 @@
-"""vae train --kind ae --seed S | vae train --kind judge | vae report N"""
+"""vae train --kind ae|vae --seed S [--epochs E] | vae train --kind judge | vae report N"""
 
 import argparse
 from pathlib import Path
@@ -8,8 +8,9 @@ def main() -> None:
     ap = argparse.ArgumentParser(prog="vae")
     sub = ap.add_subparsers(dest="cmd", required=True)
     t = sub.add_parser("train")
-    t.add_argument("--kind", choices=["ae", "judge"], default="ae")
+    t.add_argument("--kind", choices=["ae", "vae", "judge"], default="ae")
     t.add_argument("--seed", type=int, default=0)
+    t.add_argument("--epochs", type=int, default=15)
     r = sub.add_parser("report")
     r.add_argument("topic", type=int, choices=[1])
     r.add_argument("--out", type=Path, default=Path("docs"))
@@ -19,7 +20,7 @@ def main() -> None:
         if a.kind == "judge":
             print(judge.get())
         else:
-            _, hist = train.get(a.kind, a.seed)
+            _, hist = train.get(a.kind, a.seed, a.epochs)
             print(f"{a.kind} s{a.seed}: val loss per epoch", [round(v, 2) for v in hist["val"]])
     else:
         from vae import report
