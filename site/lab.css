@@ -57,7 +57,8 @@ select { font: inherit; color: var(--ink); padding: 0.2rem 0.4rem; border: 1px s
 .model legend { float: left; margin-right: 0.25rem; font-weight: 500; }
 .model label { display: inline-flex; gap: 0.4rem; align-items: center; cursor: pointer; }
 .model input { accent-color: var(--accent); width: 1.1rem; height: 1.1rem; margin: 0; }
-.model:disabled { opacity: 0.45; }
+/* dim only the controls: the legend and note stay readable (contrast) */
+.model:disabled input, .model:disabled label, .model:disabled select { opacity: 0.45; }
 .model:disabled label { cursor: default; }
 #beta-set, #ask-set { margin-top: 0.75rem; }
 .model .note { color: var(--muted); font-size: 0.9rem; }

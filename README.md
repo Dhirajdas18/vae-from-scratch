@@ -261,12 +261,12 @@ encoder sees the picture and its label, and the decoder gets the 2 numbers plus 
 ![Asking for each class with the same codes](docs/t6_classes.png)
 
 Every row decodes the same 12 random codes. Down a column the class changes but the style stays:
-light codes stay light and dark codes stay dark in every class. Once the label carries the class,
+in the figure, light codes stay light and dark codes stay dark in every class. Once the label carries the class,
 the 2 numbers are free to hold shade and shape.
 
 To check "asked for a bag, got a bag", the same 1,000 N(0, I) codes are decoded once per class and
 the judge names each picture. Two yardsticks: the judge's accuracy on real test pictures of that
-class (it mixes up shirts, pullovers and coats on real pictures too), and how often a class shows
+class (it mixes up shirts and pullovers on real pictures too), and how often a class shows
 up when you do not ask (the plain VAE's dreams).
 
 ![Asked for a class, got that class?](docs/t6_hits.png)
@@ -298,8 +298,9 @@ up when you do not ask (the plain VAE's dreams).
   ≥ 90% sure of 57.0%, against 49.4% for the plain VAE's dreams.
 - **Being told the class also explains pictures better.** Test loss 253.4 (253.2–253.7) against the
   plain VAE's 263.4. The label is extra information (at most log 10 = 2.3 nats per picture when all
-  10 classes are equally common, as in this test set), so a fair comparison adds 2.3: 255.7, still
-  below the plain VAE's loss and its importance-sampled 261.9.
+  10 classes are equally common, as in this test set), so adding 2.3 gives an upper limit for the
+  conditional VAE without the label: at most 255.7, still below the plain VAE's loss and its
+  importance-sampled 261.9. (Its own importance-sampled score was not computed.)
 
 The live lab has a conditional VAE option with a class picker: the map, the grid, the walk and
 random dreams are then all drawn in the chosen class.
