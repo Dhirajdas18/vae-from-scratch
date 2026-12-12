@@ -171,11 +171,10 @@ A walk whose picture changed evenly would score 1/47 = 0.021; one that changed a
   two pictures stacked; the networks show one garment turning into another (a T-shirt fades into a
   pale shirt, then a boot). This is the reason to walk in code space.
 - **The judge cannot see that difference.** It is as sure of the ghosts (53.1%) as of the
-  autoencoder's walks (53.1%). It was trained on real pictures only and reads blends as whichever
-  garment dominates, so "judged sure" is not a realism score here; the chart is the evidence.
+  autoencoder's walks (53.1%). It was trained on real pictures only, and why it trusts blends was
+  not measured; either way "judged sure" is not a realism score here, and the chart is the evidence.
 - **The VAE's walks change a little more evenly** (biggest step 0.037 vs 0.042, smaller in 4 of 5
-  seeds), and are a little blurrier: the judge is less sure of their in-between pictures in 5 of 5
-  seeds. In seed 0's T-shirt → ankle boot walk, the autoencoder jumps from a pale shirt to a boot in
+  seeds), and the judge is less sure of their in-between pictures in 5 of 5 seeds. In seed 0's T-shirt → ankle boot walk, the autoencoder jumps from a pale shirt to a boot in
   one step; the VAE passes through high heels.
 
 **The β knob.** The VAE's training loss is rebuild + β × KL. β = 1 is the plain VAE; larger β pushes
@@ -192,14 +191,14 @@ on the same scale.
 | 2 | 264.2 (263.6–264.5) | 258.8 | 5.41 | 48.4% (44.8–51.3) | 2.19 (2.18–2.21) |
 | 4 | 266.6 (266.1–267.4) | 262.2 | 4.42 | 42.7% (41.8–44.3) | 2.23 (2.22–2.24) |
 
-Real test pictures: 72.0% sure, spread 2.28. Dreams are the same 1,000 N(0, I) points for every β.
+Real test pictures: 72.0% sure, spread 2.28 (from topic 1's `t1.json`). Dreams are the same 1,000 N(0, I) points for every β.
 
 ![The same 144 points for each β](docs/t4_grids.png)
 
 - **β trades rebuild for KL, steadily.** From β 0.5 to 4, rebuild loss rises 256.2 → 262.2 and KL
   falls 7.66 → 4.42 nats. The sum is lowest at β = 1, as it should be: β = 1 is the setting that
   trains on exactly that sum.
-- **Larger β covers the classes more evenly but draws them blurrier.** The spread of the judge's
+- **Larger β covers the classes more evenly, but the judge is less sure of what it draws.** The spread of the judge's
   calls on dreams climbs toward real pictures' 2.28 (2.07 → 2.23), while its ≥ 90%-sure share drops
   from about 49% to 42.7% at β = 4.
 - **β barely changes how evenly walks change** (biggest step 0.037 → 0.035, ranges overlapping).

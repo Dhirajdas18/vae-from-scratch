@@ -37,7 +37,7 @@ const pic = $("pic").getContext("2d"), img = pic.createImageData(28, 28);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 let z;
 let show = -1;
-let walkLine = null, walkAnim = 0;
+let walkLine = null, walkAnim = 0, walking = false;
 
 for (const [i, name] of CLASSES.entries()) {
   $("show").add(new Option(name, i));
@@ -159,14 +159,16 @@ $("walk").addEventListener("click", () => {
   };
   cancelAnimationFrame(frame);
   cancelAnimationFrame(walkAnim);
+  walking = false;
   if (reduceMotion.matches) return done();
   const t0 = performance.now();
   const step = (now) => {
     const t = Math.min(1, (now - t0) / 1200), e = easeInOut(t);
     z = [a[0] + e * (b[0] - a[0]), a[1] + e * (b[1] - a[1])];
     paint();
-    if (t < 1) walkAnim = requestAnimationFrame(step); else done();
+    if (t < 1) walkAnim = requestAnimationFrame(step); else { walking = false; done(); }
   };
+  walking = true;
   walkAnim = requestAnimationFrame(step);
 });
 
@@ -186,8 +188,14 @@ function paint() {
   drawPic();
   $("coords").textContent = `z₁ ${fmt(z[0])}, z₂ ${fmt(z[1])}`;
 }
+function stopWalk() {
+  cancelAnimationFrame(walkAnim);
+  walking = false;
+}
+// redraw without moving the ring: a walk in progress keeps going (its next step repaints)
+const redraw = () => { if (!walking) render(); };
 function render() {
-  cancelAnimationFrame(walkAnim);  // any other move stops a walk in progress
+  stopWalk();  // any move of the ring stops a walk in progress
   cancelAnimationFrame(frame);
   frame = requestAnimationFrame(paint);
 }
@@ -213,9 +221,10 @@ canvas.addEventListener("keydown", (ev) => {
   render();
 });
 canvas.addEventListener("keyup", (ev) => { if (ev.key.startsWith("Arrow")) announce(); });
-$("show").addEventListener("change", (ev) => { show = Number(ev.target.value); render(); });
+$("show").addEventListener("change", (ev) => { show = Number(ev.target.value); redraw(); });
 for (const r of document.querySelectorAll("input[name=model], input[name=beta]")) {
   r.addEventListener("change", async () => {
+    stopWalk();  // its steps would keep drawing the old network while the new one loads
     $("beta-set").disabled = checked("model") === "ae";
     const k = selectedKey();
     try {
@@ -233,7 +242,7 @@ for (const r of document.querySelectorAll("input[name=model], input[name=beta]")
 $("beta-set").disabled = checked("model") === "ae";
 await useModel(selectedKey());
 drawGrid();
-new ResizeObserver(() => { size(); render(); }).observe(canvas);
+new ResizeObserver(() => { size(); redraw(); }).observe(canvas);
 size();
 render();
 announce();
