@@ -14,7 +14,7 @@ Idea from a Neuron post.
 - [x] Plain autoencoder with 2 numbers: where real clothes land, and what random points decode to
 - [x] The VAE: sampling with the reparameterization trick, the KL penalty, the loss by hand
 - [x] Dreaming: a 12×12 grid of new clothes and the map of where real clothes land
-- [ ] Walking between clothes, and the β knob
+- [x] Walking between clothes, and the β knob
 - [ ] More numbers: 2 vs 8 vs 32
 - [ ] Ask for a class: the conditional VAE
 
@@ -150,6 +150,64 @@ against the same distance for real test pictures (which the networks never saw):
 
 The live lab shows the same grid for either network and has a random dream button.
 
+## Walking between clothes, and the β knob
+
+**Walks.** Take two real test pictures, find their codes, and decode evenly spaced points on the
+straight line between them. The end pictures are fixed by a rule (the first test picture of each
+class), all 45 class pairs are measured, and 4 fixed pairs are drawn. A pixel cross-fade of the two
+real pictures is the control: what "in between" means without a network.
+
+![Walks between real test pictures](docs/t4_walks.png)
+
+| Walks (45 pairs, 48 stops each; 5 networks: mean, min–max) | in-between pictures judged ≥ 90% sure | biggest single step, share of the whole change |
+|---|---|---|
+| pixel cross-fade | 53.1% | – (even by construction) |
+| autoencoder | 53.1% (48.1–56.4) | 0.042 (0.036–0.046) |
+| VAE | 48.7% (46.7–50.0) | 0.037 (0.034–0.040) |
+
+A walk whose picture changed evenly would score 1/47 = 0.021; one that changed all at once, 1.
+
+- **The network walks through clothes; the cross-fade walks through ghosts.** The cross-fade shows
+  two pictures stacked; the networks show one garment turning into another (a T-shirt fades into a
+  pale shirt, then a boot). This is the reason to walk in code space.
+- **The judge cannot see that difference.** It is as sure of the ghosts (53.1%) as of the
+  autoencoder's walks (53.1%). It was trained on real pictures only and reads blends as whichever
+  garment dominates, so "judged sure" is not a realism score here; the chart is the evidence.
+- **The VAE's walks change a little more evenly** (biggest step 0.037 vs 0.042, smaller in 4 of 5
+  seeds), and are a little blurrier: the judge is less sure of their in-between pictures in 5 of 5
+  seeds. In seed 0's T-shirt → ankle boot walk, the autoencoder jumps from a pale shirt to a boot in
+  one step; the VAE passes through high heels.
+
+**The β knob.** The VAE's training loss is rebuild + β × KL. β = 1 is the plain VAE; larger β pushes
+the codes harder toward N(0, I), smaller β lets them spread to rebuild better. Five networks per β,
+the same settings otherwise. Test numbers are always scored at β = 1 (rebuild + KL), so every row is
+on the same scale.
+
+![What the β knob trades](docs/t4_beta.png)
+
+| β (5 networks: mean, min–max) | test loss (rebuild + KL) | rebuild | KL | N(0, I) dreams judged ≥ 90% sure | spread of the judge's calls |
+|---|---|---|---|---|---|
+| 0.5 | 263.8 (263.0–264.2) | 256.2 | 7.66 | 48.4% (46.2–53.0) | 2.07 (2.03–2.12) |
+| **1** | **263.4** (262.5–263.7) | 257.0 | 6.37 | **49.4%** (46.7–52.0) | 2.14 (2.11–2.19) |
+| 2 | 264.2 (263.6–264.5) | 258.8 | 5.41 | 48.4% (44.8–51.3) | 2.19 (2.18–2.21) |
+| 4 | 266.6 (266.1–267.4) | 262.2 | 4.42 | 42.7% (41.8–44.3) | 2.23 (2.22–2.24) |
+
+Real test pictures: 72.0% sure, spread 2.28. Dreams are the same 1,000 N(0, I) points for every β.
+
+![The same 144 points for each β](docs/t4_grids.png)
+
+- **β trades rebuild for KL, steadily.** From β 0.5 to 4, rebuild loss rises 256.2 → 262.2 and KL
+  falls 7.66 → 4.42 nats. The sum is lowest at β = 1, as it should be: β = 1 is the setting that
+  trains on exactly that sum.
+- **Larger β covers the classes more evenly but draws them blurrier.** The spread of the judge's
+  calls on dreams climbs toward real pictures' 2.28 (2.07 → 2.23), while its ≥ 90%-sure share drops
+  from about 49% to 42.7% at β = 4.
+- **β barely changes how evenly walks change** (biggest step 0.037 → 0.035, ranges overlapping).
+- **Neither number switches off.** Each axis keeps at least 2.1 nats of KL in every β = 4 network, so both still
+  carry information (a much larger β can make a VAE ignore a number; not seen here).
+
+The live lab walks between any two classes and switches the VAE between the four β values.
+
 ## Quick start
 
 ```bash
@@ -159,6 +217,7 @@ uv run vae train --kind ae --seed 0  # one autoencoder, validation loss per epoc
 uv run vae report 1                # trains 5 autoencoders and the judge if not cached, rebuilds docs/
 uv run vae report 2                # trains 5 VAEs (and seed 0 to 30 epochs) if not cached
 uv run vae report 3                # the grid, the VAE map, dreams judged and checked against copies
+uv run vae report 4                # walks, and 15 more VAEs (β 0.5, 2, 4; 5 seeds each) if not cached
 ```
 
 ```python
@@ -179,7 +238,7 @@ pictures = latent.decode(model, Z)      # drawn back
 | `vae/numpy_ae.py`, `vae/numpy_vae.py` | The same forward passes, losses and backpropagation by hand in NumPy, to check autograd |
 | `vae/train.py` | Mini-batch Adam on CPU; weights cached per settings and seed in `runs/` |
 | `vae/judge.py` | The judge: a classifier trained once on real pictures, frozen |
-| `vae/latent.py` | Encode, fit a Gaussian to codes, sample from it, decode; the fixed grid; nearest training picture |
+| `vae/latent.py` | Encode, fit a Gaussian to codes, sample from it, decode; the fixed grid; nearest training picture; straight-line walks |
 | `vae/report.py`, `vae/cli.py` | `vae report <topic>` and `vae train`: charts and the numbers behind them in `docs/` |
 | `site/decoder.js` | The decoder in JavaScript for the live lab, tested against PyTorch through Node |
 
