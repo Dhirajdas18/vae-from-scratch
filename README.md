@@ -16,7 +16,7 @@ Idea from a Neuron post.
 - [x] Dreaming: a 12×12 grid of new clothes and the map of where real clothes land
 - [x] Walking between clothes, and the β knob
 - [x] More numbers: 2 vs 8 vs 32
-- [ ] Ask for a class: the conditional VAE
+- [x] Ask for a class: the conditional VAE
 
 ## Plain autoencoder with 2 numbers
 
@@ -251,6 +251,87 @@ codes' variance, so classes that overlap here may be apart in the other directio
 
 ![32 numbers flattened by PCA](docs/t5_map32.png)
 
+## Ask for a class: the conditional VAE
+
+A plain VAE dreams a random kind of clothing. The conditional VAE is also told the class: the
+encoder sees the picture and its label, and the decoder gets the 2 numbers plus the label (one-hot:
+10 slots, a 1 in the class's slot). Then you can ask it for a bag. Same size and settings otherwise
+(2 numbers, β 1, 5 networks).
+
+![Asking for each class with the same codes](docs/t6_classes.png)
+
+Every row decodes the same 12 random codes. Down a column the class changes but the style stays:
+light codes stay light and dark codes stay dark in every class. Once the label carries the class,
+the 2 numbers are free to hold shade and shape.
+
+To check "asked for a bag, got a bag", the same 1,000 N(0, I) codes are decoded once per class and
+the judge names each picture. Two yardsticks: the judge's accuracy on real test pictures of that
+class (it mixes up shirts, pullovers and coats on real pictures too), and how often a class shows
+up when you do not ask (the plain VAE's dreams).
+
+![Asked for a class, got that class?](docs/t6_hits.png)
+
+| Class (5 networks) | judge correct on real pictures | asked: judge names that class | … and ≥ 90% sure | plain VAE dreams named that class |
+|---|---|---|---|---|
+| T-shirt | 90.2% | 82.5% (77.3–86.1) | 31.3% | 10.9% |
+| Trouser | 98.3% | 96.8% (95.0–98.0) | 88.6% | 5.7% |
+| Pullover | 61.7% | 73.3% (70.0–78.4) | 6.6% | 5.1% |
+| Dress | 89.6% | 91.8% (90.7–92.9) | 52.9% | 12.1% |
+| Coat | 92.3% | 88.4% (83.2–92.1) | 38.5% | 7.7% |
+| Sandal | 96.8% | 99.6% (99.3–100.0) | 96.5% | 23.9% |
+| Shirt | 48.1% | 65.9% (62.2–69.6) | 12.0% | 5.1% |
+| Sneaker | 97.8% | 92.3% (90.6–92.9) | 67.3% | 5.8% |
+| Bag | 98.4% | 99.9% (99.8–100.0) | 95.1% | 16.7% |
+| Ankle boot | 88.3% | 85.7% (84.1–87.5) | 70.5% | 7.1% |
+| **all classes** | 86.2% | **87.6%** (86.8–88.9) | 55.9% | 10% |
+
+- **Asking works.** The judge names the asked-for class in 87.6% of the pictures, against 5–24% for
+  a class when you do not ask. Trousers, dresses, sandals, sneakers and bags come out right over 90% of
+  the time.
+- **The hard classes are the judge's hard classes.** Shirts (65.9%) and pullovers (73.3%) score
+  lowest, but the judge gets real shirts right only 48.1% of the time and real pullovers 61.7%.
+  Asked-for shirts and pullovers are named correctly *more* often than real ones. A likely reason
+  (not measured): the network draws a typical shirt, without the details that make real ones
+  ambiguous.
+- **Fewer are clear.** Only 55.9% are named correctly and ≥ 90% sure (6.6% for pullovers). The
+  judge often names the right class without being sure; on all 10,000 asked-for pictures it is
+  ≥ 90% sure of 57.0%, against 49.4% for the plain VAE's dreams.
+- **Being told the class also explains pictures better.** Test loss 253.4 (253.2–253.7) against the
+  plain VAE's 263.4. The label is extra information (at most log 10 = 2.3 nats per picture when all
+  10 classes are equally common, as in this test set), so a fair comparison adds 2.3: 255.7, still
+  below the plain VAE's loss and its importance-sampled 261.9.
+
+The live lab has a conditional VAE option with a class picker: the map, the grid, the walk and
+random dreams are then all drawn in the chosen class.
+
+## What each network gave (wrap-up)
+
+All rows: 5 networks, test pictures, judge on 1,000 random N(0, I) codes (the autoencoder also from
+a Gaussian fitted to its own codes). Loss = rebuild + KL in nats per picture, lower is better.
+
+| Network | test loss | −log p(x), 100 draws | dreams judged ≥ 90% sure | spread of the judge's calls |
+|---|---|---|---|---|
+| real test pictures | – | – | 72.0% | 2.28 |
+| plain autoencoder, 2 numbers | rebuild only: 255.2 | – | 46.1% (N(0, I)), 49.5% (fitted) | 1.36, 2.15 |
+| VAE, 2 numbers | 263.4 | 261.9 | 49.4% | 2.14 |
+| VAE, 8 numbers | 242.9 | 240.9 | 41.8% | 2.15 |
+| VAE, 32 numbers | 242.8 | 240.2 | 41.6% | 2.14 |
+| conditional VAE, 2 numbers, asked for each class | 253.4 (given the class) | – | 57.0% | 2.29 |
+
+The autoencoder has no KL term, so its rebuild loss is not a bound on −log p(x) and does not compare
+with the VAE rows. Sources: `t1.json` (real, autoencoder), `t5.json` (VAEs), `t6.json` (conditional VAE).
+
+- **For drawing clean clothes from random codes,** ask: the conditional VAE is the only network the
+  judge is sure of more often than 50%.
+- **For explaining pictures** (rebuild, compress, score how usual a picture is), more numbers: 8 is
+  enough here.
+- **With 2 numbers and no labels,** the VAE's gain over an autoencoder is a known shape to sample
+  from, not sharper pictures.
+
+Where this leads: convolutional VAEs draw much sharper clothes than these dense layers, and
+diffusion models now lead on image quality; both keep the same idea of decoding new points.
+None of them is built here.
+
 ## Quick start
 
 ```bash
@@ -262,6 +343,7 @@ uv run vae report 2                # trains 5 VAEs (and seed 0 to 30 epochs) if 
 uv run vae report 3                # the grid, the VAE map, dreams judged and checked against copies
 uv run vae report 4                # walks, and 15 more VAEs (β 0.5, 2, 4; 5 seeds each) if not cached
 uv run vae report 5                # 10 more VAEs (8 and 32 numbers) if not cached; log-likelihoods
+uv run vae report 6                # 5 conditional VAEs if not cached; asked-for classes judged
 ```
 
 ```python
@@ -278,7 +360,7 @@ pictures = latent.decode(model, Z)      # drawn back
 | Module | What it does |
 |---|---|
 | `vae/data.py` | Loads Fashion-MNIST (official files, pinned by SHA-256), fixed 55,000 / 5,000 split |
-| `vae/models.py` | The networks in PyTorch: the autoencoder and the VAE (encoder, decoder, loss, KL) |
+| `vae/models.py` | The networks in PyTorch: the autoencoder, the VAE (with β) and the conditional VAE (encoder, decoder, loss, KL) |
 | `vae/numpy_ae.py`, `vae/numpy_vae.py` | The same forward passes, losses and backpropagation by hand in NumPy, to check autograd |
 | `vae/train.py` | Mini-batch Adam on CPU; weights cached per settings and seed in `runs/` |
 | `vae/judge.py` | The judge: a classifier trained once on real pictures, frozen |
