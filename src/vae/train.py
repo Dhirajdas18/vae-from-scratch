@@ -21,11 +21,11 @@ def cache_key(kind: str, **settings) -> str:
     return hashlib.sha256(blob.encode()).hexdigest()[:8]
 
 
-def run_key(kind: str, epochs: int, beta: float = 1.0) -> str:
+def run_key(kind: str, epochs: int, beta: float = 1.0, latent: int = SETTINGS["latent"]) -> str:
     """Cache key of one trained network. beta joins the key only when it is not 1, so the plain
     VAE's run files from before beta existed stay valid."""
     extra = {} if beta == 1.0 else {"beta": beta}
-    return cache_key(kind, **{**SETTINGS, "epochs": epochs}, **extra)
+    return cache_key(kind, **{**SETTINGS, "epochs": epochs, "latent": latent}, **extra)
 
 
 def fit(model: torch.nn.Module, loss: Callable, train_xy: tuple, val_xy: tuple, seed: int,
@@ -57,22 +57,23 @@ def _loss(model, x, _y):
     return model.loss(x)  # VAE: one fresh eps per picture from torch's global generator
 
 
-def _build(kind: str, beta: float) -> torch.nn.Module:
+def _build(kind: str, beta: float, latent: int = SETTINGS["latent"]) -> torch.nn.Module:
     if kind not in MODELS:
         raise ValueError(f"unknown kind {kind!r}")
     if kind == "ae":
         if beta != 1.0:
             raise ValueError("beta applies to the VAE only")
-        return models.AE(SETTINGS["latent"])
-    return models.VAE(SETTINGS["latent"], beta)
+        return models.AE(latent)
+    return models.VAE(latent, beta)
 
 
 def train(kind: str = "ae", seed: int = 0, epochs: int = SETTINGS["epochs"],
-          limit: int | None = None, beta: float = 1.0) -> tuple[torch.nn.Module, dict]:
+          limit: int | None = None, beta: float = 1.0, latent: int = SETTINGS["latent"]
+          ) -> tuple[torch.nn.Module, dict]:
     s = data.splits()
     tr, va = (tuple(a[:limit] for a in s[k]) for k in ("train", "val"))
     torch.manual_seed(seed)
-    model = _build(kind, beta)
+    model = _build(kind, beta, latent)
     hist = fit(model, _loss, tr, va, seed, epochs, SETTINGS["batch"], SETTINGS["lr"])
     return model.eval(), hist
 
@@ -84,15 +85,15 @@ def save(path: Path, model: torch.nn.Module, hist: dict) -> None:
     tmp.replace(path)  # a half-written file never looks like a finished run
 
 
-def get(kind: str = "ae", seed: int = 0, epochs: int = SETTINGS["epochs"], beta: float = 1.0
-        ) -> tuple[torch.nn.Module, dict]:
-    path = RUNS / f"{kind}-s{seed}-{run_key(kind, epochs, beta)}.pt"
+def get(kind: str = "ae", seed: int = 0, epochs: int = SETTINGS["epochs"], beta: float = 1.0,
+        latent: int = SETTINGS["latent"]) -> tuple[torch.nn.Module, dict]:
+    path = RUNS / f"{kind}-s{seed}-{run_key(kind, epochs, beta, latent)}.pt"
     if path.exists():
         saved = torch.load(path, weights_only=True)
-        model = _build(kind, beta)
+        model = _build(kind, beta, latent)
         model.load_state_dict(saved["state"])
         return model.eval(), saved["history"]
-    model, hist = train(kind, seed, epochs, beta=beta)
+    model, hist = train(kind, seed, epochs, beta=beta, latent=latent)
     save(path, model, hist)
     return model, hist
 

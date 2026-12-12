@@ -59,3 +59,8 @@ def test_beta_key():
     assert train.run_key("vae", 15, 1.0) == vae1
     keys = {train.run_key("vae", 15, b) for b in (0.5, 1.0, 2.0, 4.0)}
     assert len(keys) == 4
+
+
+def test_latent_key():
+    assert train.run_key("vae", 15, 1.0, 2) == "4c0235e8"  # latent 2: topic 2's runs stay valid
+    assert len({train.run_key("vae", 15, 1.0, d) for d in (2, 8, 32)}) == 3
