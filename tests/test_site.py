@@ -21,7 +21,7 @@ def test_weights_roundtrip():
         np.testing.assert_allclose(back[k].numpy(), v.numpy(), atol=2e-3)
 
 
-@pytest.mark.parametrize("kind", ["ae", "vae"])
+@pytest.mark.parametrize("kind", [n for n, _, _ in site_data.LAB_MODELS])
 def test_site_files(kind):
     w = json.loads((SITE / "weights" / f"{kind}-s0.json").read_text())
     assert set(w) == {"0.weight", "0.bias", "2.weight", "2.bias"}

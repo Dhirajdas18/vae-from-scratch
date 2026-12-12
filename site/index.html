@@ -19,7 +19,8 @@
       picture, placed at its 2 numbers. Drag the ring anywhere, or move it with the arrow keys:
       the drawing network, running here in your browser, draws whatever that point stands for,
       including points no real picture landed on. Switch networks to compare a plain autoencoder with
-      a VAE, which is also trained to keep its codes packed around (0, 0).</p>
+      a VAE, which is also trained to keep its codes packed around (0, 0); its β sets how hard it
+      is pushed to. Below the map you can walk in a straight line between two real clothes.</p>
     <p class="source"><a href="https://github.com/Dhirajdas18/vae-from-scratch">Code and findings on GitHub</a></p>
   </header>
 
@@ -28,6 +29,13 @@
       <legend>Network</legend>
       <label><input type="radio" name="model" value="ae" checked> plain autoencoder</label>
       <label><input type="radio" name="model" value="vae"> VAE</label>
+    </fieldset>
+    <fieldset class="model" id="beta-set" disabled>
+      <legend>VAE's β (weight on keeping codes near (0, 0))</legend>
+      <label><input type="radio" name="beta" value="0.5"> 0.5</label>
+      <label><input type="radio" name="beta" value="1" checked> 1</label>
+      <label><input type="radio" name="beta" value="2"> 2</label>
+      <label><input type="radio" name="beta" value="4"> 4</label>
     </fieldset>
     <div class="stage">
       <figure class="map">
@@ -42,11 +50,22 @@
         <canvas id="pic" width="28" height="28" role="img" aria-label="The drawn picture"></canvas>
         <p class="coords" id="coords">–</p>
         <p class="readout" id="readout" aria-live="polite">Loading the network…</p>
-        <button type="button" id="dream">Random dream</button>
+        <button type="button" id="dream" class="act">Random dream</button>
         <p class="hint">Picks a point from the bell curve N(0, I), the way the VAE was trained to be used.</p>
       </aside>
     </div>
-    <section class="grid-sec" aria-labelledby="grid-h">
+    <section class="sec" aria-labelledby="walk-h">
+      <h2 id="walk-h">Walk between two real clothes</h2>
+      <p>The ring travels in a straight line from the code of the first test picture of one class
+        to the code of the first test picture of another. The strip shows 12 evenly spaced stops.</p>
+      <div class="walk-controls">
+        <label>From <select id="from"></select></label>
+        <label>to <select id="to"></select></label>
+        <button type="button" id="walk" class="act">Walk</button>
+      </div>
+      <canvas id="strip" width="336" height="28" role="img" aria-label="Walk strip: press Walk to fill it."></canvas>
+    </section>
+    <section class="sec" aria-labelledby="grid-h">
       <h2 id="grid-h">The same 144 points, decoded by the chosen network</h2>
       <p id="grid-note">A 12 × 12 grid spaced like the bell curve (from its 5th to its 95th percentile on each axis).
         Click a picture to put the ring on its point; with a keyboard, move the ring on the map instead.</p>

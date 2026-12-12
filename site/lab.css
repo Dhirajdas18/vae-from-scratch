@@ -57,6 +57,9 @@ select { font: inherit; color: var(--ink); padding: 0.2rem 0.4rem; border: 1px s
 .model legend { float: left; margin-right: 0.25rem; font-weight: 500; }
 .model label { display: inline-flex; gap: 0.4rem; align-items: center; cursor: pointer; }
 .model input { accent-color: var(--accent); width: 1.1rem; height: 1.1rem; margin: 0; }
+.model:disabled { opacity: 0.45; }
+.model:disabled label { cursor: default; }
+#beta-set { margin-top: 0.75rem; }
 .model input:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
 
 .panel { position: sticky; top: 1rem; }
@@ -73,21 +76,21 @@ select { font: inherit; color: var(--ink); padding: 0.2rem 0.4rem; border: 1px s
 .coords { margin: 0.8rem 0 0; font-weight: 500; }
 .readout { margin: 0.3rem 0 0; color: var(--muted); max-width: 40ch; }
 
-#dream {
-  margin-top: 1rem;
+.act {
   font: inherit; font-weight: 500;
   color: #fff; background: var(--ink);
   border: 0; border-radius: 4px;
   padding: 0.5rem 0.9rem; cursor: pointer;
 }
-#dream:hover { background: #2f3d4c; }
-#dream:active { transform: translateY(1px); }
-#dream:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+#dream { margin-top: 1rem; }
+.act:hover { background: #2f3d4c; }
+.act:active { transform: translateY(1px); }
+.act:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 .hint { margin: 0.4rem 0 0; color: var(--muted); font-size: 0.9rem; max-width: 40ch; }
 
-.grid-sec { margin-top: 3rem; }
-.grid-sec h2 { font-size: 1.25rem; font-weight: 600; margin: 0; }
-.grid-sec p { color: var(--muted); max-width: 62ch; margin: 0.4rem 0 1rem; }
+.sec { margin-top: 3rem; }
+.sec h2 { font-size: 1.25rem; font-weight: 600; margin: 0; }
+.sec p { color: var(--muted); max-width: 62ch; margin: 0.4rem 0 1rem; }
 #grid {
   display: block;
   width: min(100%, 36rem);
@@ -97,6 +100,19 @@ select { font: inherit; color: var(--ink); padding: 0.2rem 0.4rem; border: 1px s
   border: 1px solid var(--grid);
   border-radius: 6px;
   cursor: pointer;
+}
+
+.walk-controls { display: flex; gap: 0.75rem 1rem; align-items: center; flex-wrap: wrap; }
+.walk-controls label { display: inline-flex; gap: 0.4rem; align-items: center; }
+#strip {
+  display: block;
+  margin-top: 1rem;
+  width: min(100%, 48rem);
+  aspect-ratio: 12;
+  image-rendering: pixelated;
+  background: #fff;
+  border: 1px solid var(--grid);
+  border-radius: 6px;
 }
 
 @media (max-width: 720px) {

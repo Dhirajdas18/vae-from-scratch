@@ -5,7 +5,13 @@ const CLASSES = ["T-shirt", "Trouser", "Pullover", "Dress", "Coat",
 const $ = (id) => document.getElementById(id);
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
-const NAMES = { ae: "plain autoencoder", vae: "VAE" };
+const checked = (name) => document.querySelector(`input[name=${name}]:checked`).value;
+// file key of the chosen network: ae, vae (beta 1, topic 2's files) or vae-b<beta>
+function selectedKey() {
+  if (checked("model") === "ae") return "ae";
+  return checked("beta") === "1" ? "vae" : `vae-b${checked("beta")}`;
+}
+const nameOf = (k) => k === "ae" ? "plain autoencoder" : `VAE (β ${k === "vae" ? "1" : k.slice(5)})`;
 const loaded = {};  // kind -> promise of [decoder weights, map], fetched once on first use
 function fetchModel(kind) {
   loaded[kind] ??= Promise.all([`weights/${kind}-s0.json`, `data/map-${kind}.json`].map((u) =>
@@ -18,8 +24,10 @@ const gridPts = fetch("data/grid.json").then((r) => { if (!r.ok) throw new Error
 let kind = "ae", p, map, x0, x1, y0, y1;
 async function useModel(k) {
   const [weights, m] = await fetchModel(k);
-  if (document.querySelector("input[name=model]:checked").value !== k) return false;  // switched again meanwhile
+  if (selectedKey() !== k) return false;  // switched again meanwhile
   kind = k; p = weights; map = m;
+  walkLine = null;
+  clearStrip();
   [[x0, x1], [y0, y1]] = map.range;
   z = [...map.z[map.label.indexOf(0)]];  // start on a real T-shirt
   return true;
@@ -29,8 +37,13 @@ const pic = $("pic").getContext("2d"), img = pic.createImageData(28, 28);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 let z;
 let show = -1;
+let walkLine = null, walkAnim = 0;
 
-for (const [i, name] of CLASSES.entries()) $("show").add(new Option(name, i));
+for (const [i, name] of CLASSES.entries()) {
+  $("show").add(new Option(name, i));
+  $("from").add(new Option(name, i, i === 0, i === 0));
+  $("to").add(new Option(name, i, i === 9, i === 9));
+}
 
 function size() {
   const r = canvas.getBoundingClientRect(), dpr = devicePixelRatio || 1;
@@ -50,6 +63,11 @@ function drawMap() {
       const [x, y] = toPx(map.z[i]);
       ctx.fillRect(x - r / 2, y - r / 2, r, r);
     }
+  }
+  if (walkLine) {
+    ctx.lineWidth = 2 * dpr;
+    ctx.strokeStyle = accent;
+    ctx.beginPath(); ctx.moveTo(...toPx(walkLine[0])); ctx.lineTo(...toPx(walkLine[1])); ctx.stroke();
   }
   const [x, y] = toPx(z);
   ctx.lineWidth = 2.5 * dpr;
@@ -108,6 +126,50 @@ $("dream").addEventListener("click", () => {
   announce();
 });
 
+const sctx = $("strip").getContext("2d"), simg = sctx.createImageData(336, 28);
+function clearStrip() {
+  sctx.clearRect(0, 0, 336, 28);
+  $("strip").setAttribute("aria-label", "Walk strip: press Walk to fill it.");
+}
+function drawStrip(a, b, from, to) {
+  for (let f = 0; f < 12; f++) {
+    const t = f / 11, x = decode(p, [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]);
+    for (let i = 0; i < 784; i++) {
+      const v = Math.round(255 * (1 - x[i])), o = 4 * (Math.floor(i / 28) * 336 + f * 28 + (i % 28));
+      simg.data[o] = simg.data[o + 1] = simg.data[o + 2] = v;
+      simg.data[o + 3] = 255;
+    }
+  }
+  sctx.putImageData(simg, 0, 0);
+  $("strip").setAttribute("aria-label", `12 pictures on the walk from ${from} to ${to}.`);
+}
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
+const easeInOut = (t) => t < 0.5 ? 8 * t ** 4 : 1 - (2 - 2 * t) ** 4 / 2;  // strong in-out (quart)
+$("walk").addEventListener("click", () => {
+  const ca = Number($("from").value), cb = Number($("to").value);
+  // the map file holds the first 200 test pictures of each class in test order: its first of a
+  // class is the first test picture of that class, the README walks' rule
+  const a = map.z[map.label.indexOf(ca)], b = map.z[map.label.indexOf(cb)];
+  walkLine = [a, b];
+  drawStrip(a, b, CLASSES[ca], CLASSES[cb]);
+  const done = () => {
+    z = [...b];
+    render();
+    $("readout").textContent = `${nameOf(kind)}: walked from the first ${CLASSES[ca]} to the first ${CLASSES[cb]} in the test set. The strip below shows 12 stops.`;
+  };
+  cancelAnimationFrame(frame);
+  cancelAnimationFrame(walkAnim);
+  if (reduceMotion.matches) return done();
+  const t0 = performance.now();
+  const step = (now) => {
+    const t = Math.min(1, (now - t0) / 1200), e = easeInOut(t);
+    z = [a[0] + e * (b[0] - a[0]), a[1] + e * (b[1] - a[1])];
+    paint();
+    if (t < 1) walkAnim = requestAnimationFrame(step); else done();
+  };
+  walkAnim = requestAnimationFrame(step);
+});
+
 function nearby(k = 15) {
   const d = map.z.map(([a, b], i) => [((a - z[0]) / (x1 - x0)) ** 2 + ((b - z[1]) / (y1 - y0)) ** 2, i]);
   d.sort((a, b) => a[0] - b[0]);
@@ -119,16 +181,18 @@ function nearby(k = 15) {
 
 const fmt = (v) => v.toFixed(2).replace("-", "−");
 let frame = 0;
+function paint() {
+  drawMap();
+  drawPic();
+  $("coords").textContent = `z₁ ${fmt(z[0])}, z₂ ${fmt(z[1])}`;
+}
 function render() {
+  cancelAnimationFrame(walkAnim);  // any other move stops a walk in progress
   cancelAnimationFrame(frame);
-  frame = requestAnimationFrame(() => {
-    drawMap();
-    drawPic();
-    $("coords").textContent = `z₁ ${fmt(z[0])}, z₂ ${fmt(z[1])}`;
-  });
+  frame = requestAnimationFrame(paint);
 }
 function announce() {
-  $("readout").textContent = `${NAMES[kind]}: at z₁ ${fmt(z[0])}, z₂ ${fmt(z[1])}. Nearby real pictures are mostly ${nearby()}.`;
+  $("readout").textContent = `${nameOf(kind)}: at z₁ ${fmt(z[0])}, z₂ ${fmt(z[1])}. Nearby real pictures are mostly ${nearby()}.`;
 }
 
 function moveTo(ev) {
@@ -150,21 +214,24 @@ canvas.addEventListener("keydown", (ev) => {
 });
 canvas.addEventListener("keyup", (ev) => { if (ev.key.startsWith("Arrow")) announce(); });
 $("show").addEventListener("change", (ev) => { show = Number(ev.target.value); render(); });
-for (const r of document.querySelectorAll("input[name=model]")) {
+for (const r of document.querySelectorAll("input[name=model], input[name=beta]")) {
   r.addEventListener("change", async () => {
+    $("beta-set").disabled = checked("model") === "ae";
+    const k = selectedKey();
     try {
-      if (!(await useModel(r.value))) return;
+      if (!(await useModel(k))) return;
       drawGrid();
     } catch {
-      $("readout").textContent = `Could not load the ${NAMES[r.value]}. Check the connection and pick it again.`;
+      $("readout").textContent = `Could not load the ${nameOf(k)}. Check the connection and pick it again.`;
       return;
     }
     render();
     announce();
   });
 }
-// the browser may restore the last checked radio on reload: start with whichever is checked
-await useModel(document.querySelector("input[name=model]:checked").value);
+// the browser may restore the last checked radios on reload: start with whichever are checked
+$("beta-set").disabled = checked("model") === "ae";
+await useModel(selectedKey());
 drawGrid();
 new ResizeObserver(() => { size(); render(); }).observe(canvas);
 size();

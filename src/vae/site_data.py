@@ -1,5 +1,5 @@
-"""Files the lab loads: each seed-0 decoder (autoencoder, VAE) as base64 float16, and 2,000
-test pictures' codes per model."""
+"""Files the lab loads: each seed-0 decoder (autoencoder, VAE at each beta) as base64 float16,
+and 2,000 test pictures' codes per model."""
 
 import base64
 import json
@@ -32,14 +32,19 @@ def map_json(Z: np.ndarray, y: np.ndarray, per_class: int = 200) -> dict:
             "range": [[float(lo[i] - pad[i]), float(hi[i] + pad[i])] for i in range(2)]}
 
 
+# file name, kind, beta: the plain VAE keeps its topic 2 file names
+LAB_MODELS = [("ae", "ae", 1.0), ("vae", "vae", 1.0), ("vae-b0.5", "vae", 0.5),
+              ("vae-b2", "vae", 2.0), ("vae-b4", "vae", 4.0)]
+
+
 def write(out: Path = Path("site")) -> None:
     (out / "data").mkdir(parents=True, exist_ok=True)
     (out / "weights").mkdir(parents=True, exist_ok=True)
     G = latent.grid()  # the README's 12x12 rule, shipped so the lab never re-derives it
     (out / "data" / "grid.json").write_text(json.dumps({"n": 12, "z": np.round(G, 6).tolist()}))
     Xte, yte = data.splits()["test"]
-    for kind in ("ae", "vae"):  # seed 0 always (fixed rule); the VAE map places each picture at mu
-        model, _ = train.get(kind, 0)
-        (out / "weights" / f"{kind}-s0.json").write_text(json.dumps(decoder_json(model)))
-        (out / "data" / f"map-{kind}.json").write_text(
+    for name, kind, beta in LAB_MODELS:  # seed 0 always (fixed rule); VAE maps place pictures at mu
+        model, _ = train.get(kind, 0, beta=beta)
+        (out / "weights" / f"{name}-s0.json").write_text(json.dumps(decoder_json(model)))
+        (out / "data" / f"map-{name}.json").write_text(
             json.dumps(map_json(latent.encode(model, Xte), yte)))
