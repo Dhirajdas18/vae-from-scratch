@@ -80,7 +80,8 @@ def picture_rows(rows: list[tuple[str, np.ndarray]], title: str, path: Path) -> 
     """Each row: a label and pictures (n, 784) in [0, 1], drawn dark-on-light."""
     style()
     n = max(len(p) for _, p in rows)
-    fig, axes = plt.subplots(len(rows), n, figsize=(n * 0.9 + 1.6, len(rows) * 1.05 + 0.6))
+    height = len(rows) * 1.05 + 0.6
+    fig, axes = plt.subplots(len(rows), n, figsize=(n * 0.9 + 1.6, height))
     for r, (label, pics) in enumerate(rows):
         for i, ax in enumerate(axes[r]):
             ax.set_axis_off()
@@ -89,7 +90,8 @@ def picture_rows(rows: list[tuple[str, np.ndarray]], title: str, path: Path) -> 
         axes[r, 0].text(-0.15, 0.5, label, transform=axes[r, 0].transAxes, ha="right",
                         va="center", fontsize=9, color=TEXT_2)
     fig.suptitle(title, x=0.01, ha="left", fontsize=13, fontweight="semibold", color=TEXT)
-    fig.subplots_adjust(left=0.17, right=0.99, top=0.86, bottom=0.02, wspace=0.05, hspace=0.08)
+    fig.subplots_adjust(left=0.17, right=0.99, top=1 - 0.6 / height, bottom=0.02, wspace=0.05,
+                        hspace=0.08)
     fig.savefig(path, dpi=110)
     plt.close(fig)
 
@@ -149,14 +151,17 @@ def topic2(out: Path, t2: dict) -> None:
     picture_rows(rows, "Real and rebuilt test pictures, one per class", out / "t2_rebuild.png")
 
 
-def grids(panels: list[tuple[str, np.ndarray]], G: np.ndarray, title: str, path: Path) -> None:
-    """Side-by-side 12x12 mosaics of decodes (144, 784) in grid order, axes labelled with the z
-    value at each cell's centre."""
+def grids(panels: list[tuple[str, np.ndarray]], G: np.ndarray, title: str, path: Path,
+          cols: int | None = None) -> None:
+    """12x12 mosaics of decodes (144, 784) in grid order, cols per row (default: all in one row),
+    axes labelled with the z value at each cell's centre."""
     style()
     n = int(round(len(G) ** 0.5))
     q = G[:n, 0]
-    fig, axes = plt.subplots(1, len(panels), figsize=(6.2 * len(panels), 6.6))
-    for ax, (label, pics) in zip(np.atleast_1d(axes), panels, strict=True):
+    cols = cols or len(panels)
+    rows = -(-len(panels) // cols)
+    fig, axes = plt.subplots(rows, cols, figsize=(6.2 * cols, 6.6 * rows))
+    for ax, (label, pics) in zip(np.ravel(axes), panels, strict=True):
         mosaic = (1 - pics.reshape(n, n, 28, 28)).transpose(0, 2, 1, 3).reshape(n * 28, n * 28)
         ax.imshow(mosaic, cmap="gray", vmin=0, vmax=1)
         ticks = np.arange(n) * 28 + 13.5
@@ -194,3 +199,53 @@ def topic3(out: Path, seed: int) -> None:
     picture_rows([("VAE dream\nN(0, I)", dreams), ("nearest\ntraining picture", Xtr[idx])],
                  "Random dreams and the closest picture the network was trained on",
                  out / "t3_copies.png")
+
+
+def topic4(out: Path, t4: dict) -> None:
+    from vae import data, latent, report, train
+
+    style()
+    seed = t4["seeds"][0]
+    betas = t4["betas"]
+    fig, axes = plt.subplots(1, 4, figsize=(14, 3.8))
+    panels = [("rec", "rebuild (nats per picture)", 1), ("kl", "KL (nats per picture)", 1),
+              ("sure", "N(0, I) dreams judged ≥ 90% sure", 100),
+              ("walk_jump", "biggest jump in a walk (share)", 1)]
+    for ax, (key, label, scale) in zip(axes, panels, strict=True):
+        m = np.array([t4["vae"][str(b)][key]["mean"] for b in betas]) * scale
+        lo = np.array([t4["vae"][str(b)][key]["min"] for b in betas]) * scale
+        hi = np.array([t4["vae"][str(b)][key]["max"] for b in betas]) * scale
+        ax.errorbar(betas, m, yerr=[m - lo, hi - m], color=ACCENT, marker="o", capsize=3)
+        ax.set_xscale("log", base=2)
+        ax.set_xticks(betas, [f"{b:g}" for b in betas])
+        ax.minorticks_off()
+        ax.set_xlabel("β")
+        ax.set_title(label, fontsize=10)
+    axes[3].axhline(t4["even_jump"], color=MUTED, linewidth=1, linestyle="--")
+    axes[3].annotate("even change", (betas[0], t4["even_jump"]), xytext=(0, 5),
+                     textcoords="offset points", color=TEXT_2, fontsize=8)
+    fig.suptitle("What the β knob trades (5 networks each: mean, bars = min–max)", x=0.01,
+                 ha="left", fontsize=13, fontweight="semibold", color=TEXT)
+    fig.tight_layout()
+    fig.savefig(out / "t4_beta.png", dpi=110)
+    plt.close(fig)
+
+    Xte, yte = data.splits()["test"]
+    X10 = Xte[report.first_per_class(yte)]
+    ae, _ = train.get("ae", seed)
+    vae, _ = train.get("vae", seed)
+    t = np.linspace(0, 1, 12)[:, None]
+    rows = []
+    for a, b in report.CHART_PAIRS:
+        name = f"{data.CLASSES[a]} → {data.CLASSES[b]}"
+        for label, m in (("autoencoder", ae), ("VAE", vae)):
+            Z = latent.encode(m, X10[[a, b]])
+            rows.append((f"{name}\n{label}", latent.decode(m, latent.walk(Z[0], Z[1], 12))))
+        rows.append(("pixel cross-fade", (1 - t) * X10[a] + t * X10[b]))
+    picture_rows(rows, "Walking in a straight line between two real test pictures (seed 0)",
+                 out / "t4_walks.png")
+
+    G = latent.grid()
+    grids([(f"β = {b:g}", latent.decode(train.get("vae", seed, beta=b)[0], G)) for b in betas],
+          G, "The same 144 points, decoded by VAEs trained with each β (seed 0)",
+          out / "t4_grids.png", cols=2)

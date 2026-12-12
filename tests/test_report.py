@@ -101,3 +101,49 @@ def test_report_topic3_shape(tmp_path, monkeypatch):
             assert set(t3["copies"][row][m]) == {"mean", "min", "max"}
             assert 0 <= t3["copies"][row]["close"]["min"] <= 1
     assert drawn == [2000, 2001]  # the same N(0, I) draws as topic 1's prior row
+
+
+def test_report_topic4_shape(tmp_path, monkeypatch):
+    rng = np.random.default_rng(0)
+
+    def fake(n):
+        return rng.random((n, 784), dtype=np.float32), np.arange(n) % 10
+
+    fixed = {"train": fake(300), "val": fake(50), "test": fake(120)}
+    monkeypatch.setattr(data, "splits", lambda: fixed)
+    asked = []
+
+    def get(kind, seed, epochs=15, beta=1.0):
+        asked.append((kind, seed, beta))
+        torch.manual_seed(seed + int(10 * beta))
+        model = models.AE() if kind == "ae" else models.VAE(beta=beta)
+        return model.eval(), {"train": [1.0], "val": [1.0]}
+
+    monkeypatch.setattr(train, "get", get)
+    torch.manual_seed(0)
+    monkeypatch.setattr(judge, "get", lambda: judge.build().eval())
+    drawn = []
+    real_rng = np.random.default_rng
+    monkeypatch.setattr(report.np.random, "default_rng",
+                        lambda s=None: drawn.append(s) or real_rng(s))
+
+    report.topic4(tmp_path, seeds=range(2), charts=False)
+    t4 = json.loads((tmp_path / "data" / "t4.json").read_text())
+    assert t4["betas"] == [0.5, 1.0, 2.0, 4.0] and t4["walk_k"] == 48 and t4["pairs"] == 45
+    for b in ("0.5", "1.0", "2.0", "4.0"):
+        for k in ("elbo", "rec", "kl", "code_std", "sure", "spread", "walk_sure", "walk_jump"):
+            assert set(t4["vae"][b][k]) == {"mean", "min", "max"}
+        assert len(t4["vae"][b]["kl_axis"]) == 2
+    for k in ("walk_sure", "walk_jump"):
+        assert set(t4["ae"][k]) == {"mean", "min", "max"}
+    assert 0 <= t4["crossfade_sure"] <= 1
+    assert 0 <= t4["vae_more_even_seeds"] <= 2 and 0 <= t4["ae_surer_seeds"] <= 2
+    assert drawn == [2000, 2001] * 4  # the same N(0, I) draws for every beta
+    assert {b for k, _, b in asked if k == "vae"} == {0.5, 1.0, 2.0, 4.0}
+    # the test ELBO is scored at beta 1 (rebuild + KL), whatever beta trained the network
+    model, _ = get("vae", 0, beta=4.0)
+    eps = torch.randn(120, 2, generator=torch.Generator().manual_seed(3000))
+    with torch.no_grad():
+        rec, kl = model.parts(torch.from_numpy(fixed["test"][0]), eps)
+    assert abs(t4["vae"]["4.0"]["elbo"]["min"] - (rec + kl).item()) < 1e-3 or \
+        abs(t4["vae"]["4.0"]["elbo"]["max"] - (rec + kl).item()) < 1e-3

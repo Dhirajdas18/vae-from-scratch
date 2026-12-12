@@ -1,6 +1,7 @@
 """`vae report <topic>`: the numbers (docs/data/t<N>.json) and charts (docs/) behind the README."""
 
 import json
+from itertools import combinations
 from pathlib import Path
 
 import numpy as np
@@ -148,3 +149,84 @@ def topic3(out: Path = Path("docs"), seeds=range(5), charts: bool = True) -> dic
         from vae import plots
         plots.topic3(out, seeds[0])
     return t3
+
+
+BETAS = (0.5, 1.0, 2.0, 4.0)
+WALK_K = 48
+# chart pairs: T-shirt-Ankle boot, Trouser-Bag, Sandal-Sneaker, Pullover-Dress
+CHART_PAIRS = ((0, 9), (1, 8), (5, 7), (2, 3))
+
+
+def first_per_class(y: np.ndarray) -> np.ndarray:
+    """Test index of the first picture of each class: the walks' fixed end points."""
+    return np.array([np.flatnonzero(y == c)[0] for c in range(10)])
+
+
+def _walks(model, X10: np.ndarray, jm, k: int = WALK_K) -> dict:
+    """Straight walks between the codes of every pair of the 10 end pictures (45 walks): the
+    share of in-between frames the judge is >= 90% sure of, and the mean biggest-jump share."""
+    Z = latent.encode(model, X10)
+    inner, jumps = [], []
+    for a, b in combinations(range(10), 2):
+        pics = latent.decode(model, latent.walk(Z[a], Z[b], k))
+        inner.append(pics[1:-1])
+        jumps.append(latent.jump_share(pics))
+    # every walk has k - 2 inner frames, so the pooled share = the mean of per-walk shares
+    return {"sure": judge.verdict(np.concatenate(inner), jm)["sure"], "jump": float(np.mean(jumps))}
+
+
+def topic4(out: Path = Path("docs"), seeds=range(5), charts: bool = True) -> dict:
+    """Walks between real clothes, and the beta knob: for each beta, the test ELBO (scored at
+    beta 1) split into rebuild and KL, how spread the codes are, what the judge makes of N(0, I)
+    dreams, and how walks between the first test picture of each class behave."""
+    s = data.splits()
+    Xtr, Xte, yte = s["train"][0], s["test"][0], s["test"][1]
+    jm = judge.get()
+    X10 = Xte[first_per_class(yte)]
+    t = np.linspace(0, 1, WALK_K)[1:-1, None]
+    fades = [(1 - t) * X10[a] + t * X10[b] for a, b in combinations(range(10), 2)]
+    vae_rows, per_seed = {}, {}
+    for beta in BETAS:
+        v = {k: [] for k in ("elbo", "rec", "kl", "code_std", "sure", "spread",
+                             "walk_sure", "walk_jump")}
+        kl_axis = []
+        for seed in seeds:
+            model, _ = train.get("vae", seed, beta=beta)
+            rec, kl = _elbo_parts(model, Xte, seed)
+            with torch.no_grad():
+                mu_te, lv_te = model.stats(torch.from_numpy(Xte))
+                kl_axis.append((0.5 * (mu_te**2 + lv_te.exp() - 1 - lv_te)).mean(0).numpy())
+            prior = np.random.default_rng(seed + 2000).standard_normal((N_DREAMS, 2))  # = topic 1's
+            dream = judge.verdict(latent.decode(model, prior), jm)
+            w = _walks(model, X10, jm)
+            for k, x in (("elbo", rec + kl), ("rec", rec), ("kl", kl),
+                         ("code_std", latent.encode(model, Xtr).std(0).mean()),
+                         ("sure", dream["sure"]), ("spread", dream["spread"]),
+                         ("walk_sure", w["sure"]), ("walk_jump", w["jump"])):
+                v[k].append(x)
+        per_seed[beta] = v
+        vae_rows[str(beta)] = {k: _agg(x) for k, x in v.items()} | {
+            "kl_axis": [_agg(a) for a in np.array(kl_axis).T]}
+    ae = {"walk_sure": [], "walk_jump": []}
+    for seed in seeds:
+        w = _walks(train.get("ae", seed)[0], X10, jm)
+        ae["walk_sure"].append(w["sure"])
+        ae["walk_jump"].append(w["jump"])
+    t4 = {
+        "seeds": list(seeds), "betas": list(BETAS), "walk_k": WALK_K, "pairs": len(fades),
+        "vae": vae_rows,
+        "ae": {k: _agg(x) for k, x in ae.items()},
+        # paired by seed: same seed, same end pictures, VAE (beta 1) against autoencoder
+        "vae_more_even_seeds": int(np.sum(np.array(per_seed[1.0]["walk_jump"])
+                                          < np.array(ae["walk_jump"]))),
+        "ae_surer_seeds": int(np.sum(np.array(ae["walk_sure"])
+                                     > np.array(per_seed[1.0]["walk_sure"]))),
+        "crossfade_sure": judge.verdict(np.concatenate(fades), jm)["sure"],
+        "even_jump": 1 / (WALK_K - 1),
+    }
+    (out / "data").mkdir(parents=True, exist_ok=True)
+    (out / "data" / "t4.json").write_text(json.dumps(t4, indent=1))
+    if charts:
+        from vae import plots
+        plots.topic4(out, t4)
+    return t4
