@@ -230,3 +230,39 @@ def topic4(out: Path = Path("docs"), seeds=range(5), charts: bool = True) -> dic
         from vae import plots
         plots.topic4(out, t4)
     return t4
+
+
+SIZES = (2, 8, 32)
+LL_K = 100
+
+
+def topic5(out: Path = Path("docs"), seeds=range(5), charts: bool = True, k: int = LL_K) -> dict:
+    """More numbers: VAEs with 2, 8 and 32 latent numbers (beta 1). Per size: the test
+    log-likelihood estimated by importance sampling with k codes per picture, the ELBO split into
+    rebuild and KL, how many axes carry information, and what the judge makes of N(0, I) dreams."""
+    s = data.splits()
+    Xte = s["test"][0]
+    jm = judge.get()
+    rows = {}
+    for d in SIZES:
+        v = {key: [] for key in ("nll", "elbo", "rec", "kl", "used", "sure", "spread", "params")}
+        for seed in seeds:
+            model, _ = train.get("vae", seed, latent=d)
+            rec, kl = _elbo_parts(model, Xte, seed)
+            ll = latent.log_likelihood(model, Xte, k, torch.Generator().manual_seed(seed + 4000))
+            mu = latent.encode(model, Xte)
+            dream = judge.verdict(latent.decode(
+                model, np.random.default_rng(seed + 2000).standard_normal((N_DREAMS, d))), jm)
+            for key, x in (("nll", -ll.mean()), ("elbo", rec + kl), ("rec", rec), ("kl", kl),
+                           ("used", int((mu.var(0) > 0.01).sum())),  # active units, Burda 2016
+                           ("sure", dream["sure"]), ("spread", dream["spread"]),
+                           ("params", sum(p.numel() for p in model.parameters()))):
+                v[key].append(x)
+        rows[str(d)] = {key: _agg(x) for key, x in v.items()}
+    t5 = {"seeds": list(seeds), "sizes": list(SIZES), "k": k, "vae": rows}
+    (out / "data").mkdir(parents=True, exist_ok=True)
+    (out / "data" / "t5.json").write_text(json.dumps(t5, indent=1))
+    if charts:
+        from vae import plots
+        plots.topic5(out, t5)
+    return t5

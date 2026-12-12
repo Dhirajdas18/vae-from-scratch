@@ -147,3 +147,41 @@ def test_report_topic4_shape(tmp_path, monkeypatch):
         rec, kl = model.parts(torch.from_numpy(fixed["test"][0]), eps)
     assert abs(t4["vae"]["4.0"]["elbo"]["min"] - (rec + kl).item()) < 1e-3 or \
         abs(t4["vae"]["4.0"]["elbo"]["max"] - (rec + kl).item()) < 1e-3
+
+
+def test_report_topic5_shape(tmp_path, monkeypatch):
+    rng = np.random.default_rng(0)
+
+    def fake(n):
+        return rng.random((n, 784), dtype=np.float32), np.arange(n) % 10
+
+    fixed = {"train": fake(300), "val": fake(50), "test": fake(60)}
+    monkeypatch.setattr(data, "splits", lambda: fixed)
+
+    def get(kind, seed, epochs=15, beta=1.0, latent=2):
+        torch.manual_seed(seed + latent)
+        return models.VAE(latent).eval(), {"train": [1.0], "val": [1.0]}
+
+    monkeypatch.setattr(train, "get", get)
+    torch.manual_seed(0)
+    monkeypatch.setattr(judge, "get", lambda: judge.build().eval())
+    drawn = []
+    real_rng = np.random.default_rng
+    monkeypatch.setattr(report.np.random, "default_rng",
+                        lambda s=None: drawn.append(s) or real_rng(s))
+
+    report.topic5(tmp_path, seeds=range(2), charts=False, k=3)
+    t5 = json.loads((tmp_path / "data" / "t5.json").read_text())
+    assert t5["sizes"] == [2, 8, 32] and t5["k"] == 3
+    for d in ("2", "8", "32"):
+        for key in ("nll", "elbo", "rec", "kl", "used", "sure", "spread", "params"):
+            assert set(t5["vae"][d][key]) == {"mean", "min", "max"}
+        assert t5["vae"][d]["used"]["max"] <= int(d)
+        assert t5["vae"][d]["nll"]["mean"] <= t5["vae"][d]["elbo"]["mean"] + 50  # loose: k = 3
+    assert drawn == [2000, 2001] * 3
+    # the log-likelihood uses eps from Generator(seed + 4000)
+    from vae import latent
+    m, _ = get("vae", 1, latent=8)
+    ll = latent.log_likelihood(m, fixed["test"][0], 3, torch.Generator().manual_seed(4001))
+    vals = [t5["vae"]["8"]["nll"]["min"], t5["vae"]["8"]["nll"]["max"]]
+    assert min(abs(v + ll.mean()) for v in vals) < 1e-6

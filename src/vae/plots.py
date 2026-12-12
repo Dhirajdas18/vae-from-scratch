@@ -53,7 +53,8 @@ from vae.data import CLASSES  # noqa: E402
 ACCENT = SERIES[0]
 
 
-def map_panels(Z: np.ndarray, y: np.ndarray, title: str, path: Path) -> None:
+def map_panels(Z: np.ndarray, y: np.ndarray, title: str, path: Path,
+               axis: tuple[str, str] = ("z₁", "z₂")) -> None:
     """One panel per class: that class in the accent colour, every other code in light grey."""
     style()
     fig, axes = plt.subplots(2, 5, figsize=(13, 5.8), sharex=True, sharey=True)
@@ -67,9 +68,9 @@ def map_panels(Z: np.ndarray, y: np.ndarray, title: str, path: Path) -> None:
         ax.set_ylim(lo[1] - pad[1], hi[1] + pad[1])
         ax.tick_params(labelsize=8)
     for ax in axes[1]:
-        ax.set_xlabel("z₁")
+        ax.set_xlabel(axis[0])
     for ax in axes[:, 0]:
-        ax.set_ylabel("z₂")
+        ax.set_ylabel(axis[1])
     fig.suptitle(title, x=0.01, ha="left", fontsize=13, fontweight="semibold", color=TEXT)
     fig.tight_layout()
     fig.savefig(path, dpi=110)
@@ -249,3 +250,44 @@ def topic4(out: Path, t4: dict) -> None:
     grids([(f"β = {b:g}", latent.decode(train.get("vae", seed, beta=b)[0], G)) for b in betas],
           G, "The same 144 points, decoded by VAEs trained with each β (seed 0)",
           out / "t4_grids.png", cols=2)
+
+
+def topic5(out: Path, t5: dict) -> None:
+    from vae import data, latent, report, train
+
+    style()
+    sizes = t5["sizes"]
+    fig, axes = plt.subplots(1, 4, figsize=(14, 3.8))
+    panels = [("nll", "−log p(x), importance-sampled", 1), ("rec", "rebuild (nats per picture)", 1),
+              ("kl", "KL (nats per picture)", 1), ("sure", "N(0, I) dreams judged ≥ 90% sure", 100)]
+    for ax, (key, label, scale) in zip(axes, panels, strict=True):
+        m = np.array([t5["vae"][str(d)][key]["mean"] for d in sizes]) * scale
+        lo = np.array([t5["vae"][str(d)][key]["min"] for d in sizes]) * scale
+        hi = np.array([t5["vae"][str(d)][key]["max"] for d in sizes]) * scale
+        ax.errorbar(sizes, m, yerr=[m - lo, hi - m], color=ACCENT, marker="o", capsize=3)
+        ax.set_xscale("log", base=2)
+        ax.set_xticks(sizes, [str(d) for d in sizes])
+        ax.minorticks_off()
+        ax.set_xlabel("latent numbers")
+        ax.set_title(label, fontsize=10)
+    fig.suptitle("2, 8 or 32 latent numbers (5 VAEs each: mean, bars = min–max; lower loss is "
+                 "better)", x=0.01, ha="left", fontsize=13, fontweight="semibold", color=TEXT)
+    fig.tight_layout()
+    fig.savefig(out / "t5_sizes.png", dpi=110)
+    plt.close(fig)
+
+    seed = t5["seeds"][0]
+    Xte, yte = data.splits()["test"]
+    first = report.first_per_class(yte)
+    nets = {d: train.get("vae", seed, latent=d)[0] for d in sizes}
+    rows = [("real", Xte[first])]
+    rows += [(f"rebuilt,\n{d} numbers", latent.decode(m, latent.encode(m, Xte[first])))
+             for d, m in nets.items()]
+    rng = np.random.default_rng(seed + 3000)  # display only; numbers use seed + 2000
+    rows += [(f"dreamed,\n{d} numbers", latent.decode(m, rng.standard_normal((10, d))))
+             for d, m in nets.items()]
+    picture_rows(rows, "Rebuilt and dreamed clothes with 2, 8 and 32 latent numbers (seed 0)",
+                 out / "t5_pictures.png")
+    P, share = latent.pca2(latent.encode(nets[32], Xte))
+    map_panels(P, yte, f"32 latent numbers, flattened to 2 by PCA (keeps {share:.0%} of the "
+               "variance)", out / "t5_map32.png", axis=("PCA direction 1", "PCA direction 2"))
