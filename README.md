@@ -15,7 +15,7 @@ Idea from a Neuron post.
 - [x] The VAE: sampling with the reparameterization trick, the KL penalty, the loss by hand
 - [x] Dreaming: a 12×12 grid of new clothes and the map of where real clothes land
 - [x] Walking between clothes, and the β knob
-- [ ] More numbers: 2 vs 8 vs 32
+- [x] More numbers: 2 vs 8 vs 32
 - [ ] Ask for a class: the conditional VAE
 
 ## Plain autoencoder with 2 numbers
@@ -207,6 +207,50 @@ Real test pictures: 72.0% sure, spread 2.28 (from topic 1's `t1.json`). Dreams a
 
 The live lab walks between any two classes and switches the VAE between the four β values.
 
+## More numbers: 2 vs 8 vs 32
+
+The same VAE with 8 and 32 latent numbers instead of 2 (β 1, every other setting the same, 5
+networks each). The loss alone cannot rank them fairly: it is only a lower bound on how well a
+network explains a picture, and the bound is looser for some networks than others. So each test
+picture is also scored by an **importance-sampled log-likelihood**: draw 100 codes from the
+encoder's guess for that picture and average how well each explains it, weighted by how likely the
+code is under the bell curve against how likely the encoder was to pick it. This is the standard
+estimate for VAEs (Burda et al., 2016); with more draws it can only get closer to the true value.
+
+![2, 8 or 32 latent numbers](docs/t5_sizes.png)
+
+| Latent numbers (5 networks: mean, min–max) | −log p(x), 100 draws | loss (rebuild + KL) | rebuild | KL | axes in use | dreams judged ≥ 90% sure | spread of its calls |
+|---|---|---|---|---|---|---|---|
+| 2 | 261.9 (261.2–262.2) | 263.4 | 257.0 | 6.37 | 2 of 2 | **49.4%** (46.7–52.0) | 2.14 |
+| 8 | 240.9 (240.8–241.0) | 242.9 | 228.6 | 14.32 | 8 of 8 | 41.8% (40.3–43.5) | 2.15 |
+| 32 | **240.2** (240.2–240.3) | 242.8 | 226.8 | 15.93 | 17.2 (14–22) of 32 | 41.6% (39.9–42.6) | 2.14 |
+
+Nats per picture, lower is better. An axis is "in use" when its code moves across test pictures
+(variance of μ above 0.01). Pixels are grey values scored with the same per-pixel cross-entropy the
+loss uses, so these compare networks fairly but are not true probabilities of grey pictures.
+
+![Rebuilt and dreamed with 2, 8 and 32 numbers](docs/t5_pictures.png)
+
+- **2 → 8 numbers is a big step; 8 → 32 is almost nothing.** −log p(x) falls 21.0 nats from 2 to
+  8, then 0.7 more at 32. The rebuilds show it: 8 numbers bring back stripes and prints that 2
+  lose.
+- **Given 32 numbers, the VAE uses about half.** Only 14–22 of the 32 axes carry anything; the rest
+  stay at the bell curve for every picture, because each used axis costs KL. 2 and 8 use all of
+  theirs.
+- **More numbers rebuild better but dream worse by the judge's count.** Dreams from 8 or 32 numbers
+  have sharper detail, but the judge calls 41.6–41.8% of them clear clothes against 49.4% with 2,
+  and in the picture several are mixtures (a bag-like shoe, a striped blob). Why was not measured.
+  One likely reason: real codes may not fill the whole 8- or 32-dimensional bell curve, so random
+  points land between them.
+- **The loss is a close bound here.** The importance-sampled score is 1.5, 2.0 and 2.5 nats better
+  than the loss for 2, 8 and 32 numbers: the ranking does not change.
+
+With more than 2 numbers the map can no longer be drawn directly. Flattened to 2 directions by PCA,
+the 32-number map still groups the classes, but those 2 directions keep only 23% of the codes'
+variance, so classes that overlap here may be apart in the other directions.
+
+![32 numbers flattened by PCA](docs/t5_map32.png)
+
 ## Quick start
 
 ```bash
@@ -217,6 +261,7 @@ uv run vae report 1                # trains 5 autoencoders and the judge if not 
 uv run vae report 2                # trains 5 VAEs (and seed 0 to 30 epochs) if not cached
 uv run vae report 3                # the grid, the VAE map, dreams judged and checked against copies
 uv run vae report 4                # walks, and 15 more VAEs (β 0.5, 2, 4; 5 seeds each) if not cached
+uv run vae report 5                # 10 more VAEs (8 and 32 numbers) if not cached; log-likelihoods
 ```
 
 ```python
@@ -237,7 +282,7 @@ pictures = latent.decode(model, Z)      # drawn back
 | `vae/numpy_ae.py`, `vae/numpy_vae.py` | The same forward passes, losses and backpropagation by hand in NumPy, to check autograd |
 | `vae/train.py` | Mini-batch Adam on CPU; weights cached per settings and seed in `runs/` |
 | `vae/judge.py` | The judge: a classifier trained once on real pictures, frozen |
-| `vae/latent.py` | Encode, fit a Gaussian to codes, sample from it, decode; the fixed grid; nearest training picture; straight-line walks |
+| `vae/latent.py` | Encode, fit a Gaussian to codes, sample from it, decode; the fixed grid; nearest training picture; straight-line walks; importance-sampled log-likelihood; PCA to 2-D |
 | `vae/report.py`, `vae/cli.py` | `vae report <topic>` and `vae train`: charts and the numbers behind them in `docs/` |
 | `site/decoder.js` | The decoder in JavaScript for the live lab, tested against PyTorch through Node |
 
