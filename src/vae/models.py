@@ -74,3 +74,41 @@ class VAE(nn.Module):
         """Training loss per picture: reconstruction + beta * KL (beta 1: the negative ELBO)."""
         rec, k = self.parts(x, eps)
         return rec + self.beta * k
+
+
+class CVAE(VAE):
+    """Conditional VAE: the encoder and the decoder are also told the class (one-hot), so the code
+    only has to hold what the class does not (style, shape, shade), and the decoder can be asked
+    for a class."""
+
+    def __init__(self, latent: int = 2, beta: float = 1.0, classes: int = 10):
+        super().__init__(latent, beta)
+        self.classes = classes
+        self.encoder = nn.Sequential(nn.Linear(784 + classes, 512), nn.ReLU())
+        self.decoder = nn.Sequential(nn.Linear(latent + classes, 512), nn.ReLU(),
+                                     nn.Linear(512, 784))
+
+    def _with(self, a: torch.Tensor, y: torch.Tensor) -> torch.Tensor:
+        return torch.cat([a, F.one_hot(y, self.classes).to(a.dtype)], 1)
+
+    def stats(self, x, y):
+        h = self.encoder(self._with(x, y))
+        return self.mu(h), self.logvar(h)
+
+    def encode(self, x, y):
+        return self.stats(x, y)[0]
+
+    def decode(self, z, y):
+        return self.decoder(self._with(z, y))
+
+    def parts(self, x, y, eps=None):
+        mu, logvar = self.stats(x, y)
+        if eps is None:
+            eps = torch.randn_like(mu)
+        z = mu + eps * (0.5 * logvar).exp()
+        rec = F.binary_cross_entropy_with_logits(self.decode(z, y), x, reduction="sum") / len(x)
+        return rec, kl(mu, logvar).mean()
+
+    def loss(self, x, y, eps=None):
+        rec, k = self.parts(x, y, eps)
+        return rec + self.beta * k

@@ -1,4 +1,4 @@
-"""vae train --kind ae|vae|judge --seed S [--epochs E] [--beta B] [--latent D] | vae report N"""
+"""vae train --kind ae|vae|cvae|judge --seed S [--epochs E] [--beta B] [--latent D] | report N"""
 
 import argparse
 from pathlib import Path
@@ -8,13 +8,13 @@ def main() -> None:
     ap = argparse.ArgumentParser(prog="vae")
     sub = ap.add_subparsers(dest="cmd", required=True)
     t = sub.add_parser("train")
-    t.add_argument("--kind", choices=["ae", "vae", "judge"], default="ae")
+    t.add_argument("--kind", choices=["ae", "vae", "cvae", "judge"], default="ae")
     t.add_argument("--seed", type=int, default=0)
     t.add_argument("--epochs", type=int, default=15)
     t.add_argument("--beta", type=float, default=1.0)
     t.add_argument("--latent", type=int, default=2)
     r = sub.add_parser("report")
-    r.add_argument("topic", type=int, choices=[1, 2, 3, 4, 5])
+    r.add_argument("topic", type=int, choices=[1, 2, 3, 4, 5, 6])
     r.add_argument("--out", type=Path, default=Path("docs"))
     a = ap.parse_args()
     if a.cmd == "train":

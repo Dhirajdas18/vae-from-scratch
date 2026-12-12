@@ -64,3 +64,12 @@ def test_beta_key():
 def test_latent_key():
     assert train.run_key("vae", 15, 1.0, 2) == "4c0235e8"  # latent 2: topic 2's runs stay valid
     assert len({train.run_key("vae", 15, 1.0, d) for d in (2, 8, 32)}) == 3
+
+
+@needs_data
+def test_cvae_small_runs_and_repeats():
+    a, hist = train.train("cvae", seed=3, epochs=2, limit=512)
+    assert isinstance(a, models.CVAE) and hist["val"][1] < hist["val"][0]
+    b, _ = train.train("cvae", seed=3, epochs=2, limit=512)
+    for (k, v), w in zip(a.state_dict().items(), b.state_dict().values(), strict=True):
+        assert torch.equal(v, w), k

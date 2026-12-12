@@ -1,5 +1,6 @@
 import numpy as np
 import torch
+import torch.nn.functional as F
 
 from vae import models, numpy_ae, numpy_vae
 
@@ -164,3 +165,20 @@ def test_beta_loss():
     rec, k = m.parts(x, eps)
     assert torch.allclose(m.loss(x, eps), rec + 2.0 * k)
     assert models.VAE().beta == 1.0
+
+
+def test_cvae_shapes_and_loss():
+    torch.manual_seed(0)
+    m = models.CVAE()
+    assert models.n_params(m) == (794 * 512 + 512) + 2 * (512 * 2 + 2) + (12 * 512 + 512) \
+        + (512 * 784 + 784)
+    x, y = torch.rand(6, 784), torch.tensor([0, 1, 2, 3, 8, 9])
+    mu, lv = m.stats(x, y)
+    assert mu.shape == lv.shape == (6, 2)
+    assert m.decode(mu, y).shape == (6, 784)
+    eps = torch.randn(6, 2)
+    z = mu + eps * (0.5 * lv).exp()
+    rec = F.binary_cross_entropy_with_logits(m.decode(z, y), x, reduction="sum") / 6
+    assert torch.allclose(m.loss(x, y, eps), rec + models.kl(mu, lv).mean())
+    # the class changes the picture drawn from the same code
+    assert not torch.allclose(m.decode(mu, y), m.decode(mu, (y + 1) % 10))

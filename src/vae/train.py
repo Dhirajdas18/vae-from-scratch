@@ -13,7 +13,7 @@ from vae import data, models
 SETTINGS = {"epochs": 15, "batch": 128, "lr": 1e-3, "latent": 2, "split": data.SPLIT,
             "loss": "bce-logits sum / n"}
 RUNS = Path(os.environ.get("VAE_RUNS", "runs"))
-MODELS = {"ae": models.AE, "vae": models.VAE}
+MODELS = {"ae": models.AE, "vae": models.VAE, "cvae": models.CVAE}
 
 
 def cache_key(kind: str, **settings) -> str:
@@ -53,7 +53,9 @@ def fit(model: torch.nn.Module, loss: Callable, train_xy: tuple, val_xy: tuple, 
     return hist
 
 
-def _loss(model, x, _y):
+def _loss(model, x, y):
+    if isinstance(model, models.CVAE):
+        return model.loss(x, y)  # the class goes to the encoder and the decoder
     return model.loss(x)  # VAE: one fresh eps per picture from torch's global generator
 
 
@@ -64,7 +66,7 @@ def _build(kind: str, beta: float, latent: int = SETTINGS["latent"]) -> torch.nn
         if beta != 1.0:
             raise ValueError("beta applies to the VAE only")
         return models.AE(latent)
-    return models.VAE(latent, beta)
+    return MODELS[kind](latent, beta)
 
 
 def train(kind: str = "ae", seed: int = 0, epochs: int = SETTINGS["epochs"],
