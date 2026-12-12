@@ -70,3 +70,46 @@ def test_jump_share():
     still, moved = np.zeros(784), np.ones(784)
     assert latent.jump_share(np.stack([still, still, still, moved, moved])) == pytest.approx(1.0)
     assert latent.jump_share(np.stack([still, still])) == 0.0  # no change at all: no jump
+
+
+def _manual_ll(model, X, k, seed):
+    """log p(x) by importance sampling, written with torch.distributions (the answer key)."""
+    from torch.distributions import Bernoulli, Normal
+    x = torch.from_numpy(X)
+    with torch.no_grad():
+        mu, lv = model.stats(x)
+        std = (0.5 * lv).exp()
+        eps = torch.randn(k, *mu.shape, generator=torch.Generator().manual_seed(seed))
+        z = mu + eps * std
+        lpx = Bernoulli(logits=model.decode(z), validate_args=False).log_prob(x).sum(-1)
+        lpz = Normal(0.0, 1.0).log_prob(z).sum(-1)
+        lqz = Normal(mu, std).log_prob(z).sum(-1)
+        return (torch.logsumexp((lpx + lpz - lqz).double(), 0) - np.log(k)).numpy()
+
+
+@pytest.mark.parametrize("d", [2, 8])
+def test_log_likelihood_matches_distributions(d):
+    torch.manual_seed(0)
+    m = models.VAE(d).eval()
+    X = np.random.default_rng(0).random((20, 784), dtype=np.float32)
+    got = latent.log_likelihood(m, X, 7, torch.Generator().manual_seed(5), chunk=50)
+    np.testing.assert_allclose(got, _manual_ll(m, X, 7, 5), rtol=1e-5)
+
+
+def test_log_likelihood_beats_one_sample_bound():
+    torch.manual_seed(0)
+    m = models.VAE(2).eval()
+    X = np.random.default_rng(1).random((64, 784), dtype=np.float32)
+    k1 = latent.log_likelihood(m, X, 1, torch.Generator().manual_seed(0))
+    k50 = latent.log_likelihood(m, X, 50, torch.Generator().manual_seed(1))
+    assert k50.mean() > k1.mean()  # more samples: a tighter (higher) bound on log p(x)
+
+
+def test_pca2():
+    rng = np.random.default_rng(0)
+    Z = rng.standard_normal((500, 5)) * np.array([5.0, 3.0, 0.5, 0.2, 0.1])
+    P, share = latent.pca2(Z)
+    assert P.shape == (500, 2)
+    w = np.sort(np.linalg.eigvalsh(np.cov(Z, rowvar=False)))[::-1]
+    np.testing.assert_allclose(P.var(0, ddof=1), w[:2], rtol=1e-8)
+    assert share == pytest.approx(w[:2].sum() / w.sum())

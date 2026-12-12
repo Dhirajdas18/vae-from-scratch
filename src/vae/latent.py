@@ -1,7 +1,10 @@
 """Moving between pictures and codes: encode, fit a Gaussian to codes, sample from it, decode."""
 
+import math
+
 import numpy as np
 import torch
+import torch.nn.functional as F
 
 
 def encode(model, X: np.ndarray) -> np.ndarray:
@@ -68,3 +71,36 @@ def jump_share(X: np.ndarray) -> float:
     steps = np.linalg.norm(np.diff(np.asarray(X, np.float64), axis=0), axis=1)
     total = steps.sum()
     return float(steps.max() / total) if total > 0 else 0.0
+
+
+def log_likelihood(model, X: np.ndarray, k: int, gen: torch.Generator, chunk: int = 200
+                   ) -> np.ndarray:
+    """log p(x) per picture, estimated by importance sampling with k codes from q(z|x):
+    log (1/k) sum_k p(x|z_k) p(z_k) / q(z_k|x). Never above the true log p(x) on average, and
+    tighter as k grows (k = 1 is the one-sample ELBO). log p(x|z) is minus the summed BCE, the
+    same score the training loss uses. Chunks of 200 x k decodes (k = 100: 63 MB)."""
+    log2pi = math.log(2 * math.pi)
+    out = []
+    with torch.no_grad():
+        for s in range(0, len(X), chunk):
+            x = torch.from_numpy(np.asarray(X[s:s + chunk], np.float32))
+            mu, lv = model.stats(x)
+            eps = torch.randn(k, *mu.shape, generator=gen)
+            z = mu + eps * (0.5 * lv).exp()
+            logits = model.decode(z)
+            lpx = -F.binary_cross_entropy_with_logits(logits, x.expand_as(logits),
+                                                      reduction="none").sum(-1)
+            lpz = -0.5 * (z**2 + log2pi).sum(-1)
+            lqz = -0.5 * (eps**2 + log2pi + lv).sum(-1)  # (z - mu) / sigma = eps
+            w = (lpx + lpz - lqz).double()
+            out.append((torch.logsumexp(w, 0) - math.log(k)).numpy())
+    return np.concatenate(out)
+
+
+def pca2(Z: np.ndarray) -> tuple[np.ndarray, float]:
+    """The codes projected on their 2 directions of largest variance, and the share of the total
+    variance those 2 keep. Signs fixed so each direction's largest weight is positive."""
+    C = Z - Z.mean(0)
+    _, S, Vt = np.linalg.svd(C, full_matrices=False)
+    V = Vt[:2].T * np.sign(Vt[:2][np.arange(2), np.abs(Vt[:2]).argmax(1)])
+    return C @ V, float((S[:2] ** 2).sum() / (S**2).sum())
