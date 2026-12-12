@@ -45,3 +45,14 @@ def test_decoder_js_far_point(tmp_path):
     w = site_data.decoder_json(models.AE())
     X = _js(w, np.array([[1e4, 1e4], [-1e4, 1e4], [1e4, -1e4], [-1e4, -1e4]]), tmp_path)
     assert np.isfinite(X).all() and X.min() >= 0 and X.max() <= 1
+
+
+def test_decoder_js_cvae(tmp_path):
+    """The conditional decoder takes [z1, z2, one-hot class]: decoder.js needs no change."""
+    w = json.loads((SITE / "weights" / "cvae-s0.json").read_text())
+    m = models.CVAE()
+    m.decoder.load_state_dict(site_data.decoder_state(w))
+    rng = np.random.default_rng(0)
+    Z, y = rng.normal(0, 2, (40, 2)), np.arange(40) % 10
+    inputs = np.concatenate([Z, np.eye(10)[y]], 1)
+    assert np.abs(_js(w, inputs, tmp_path) - latent.decode(m, Z, y)).max() < 1e-3

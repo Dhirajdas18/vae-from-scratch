@@ -20,7 +20,8 @@
       the drawing network, running here in your browser, draws whatever that point stands for,
       including points no real picture landed on. Switch networks to compare a plain autoencoder with
       a VAE, which is also trained to keep its codes packed around (0, 0); its β sets how hard it
-      is pushed to. Below the map you can walk in a straight line between two real clothes.</p>
+      is pushed to. The conditional VAE is also told the class, so you can ask it for one. Below the
+      map you can walk in a straight line between two real clothes.</p>
     <p class="source"><a href="https://github.com/Dhirajdas18/vae-from-scratch">Code and findings on GitHub</a></p>
   </header>
 
@@ -29,6 +30,7 @@
       <legend>Network</legend>
       <label><input type="radio" name="model" value="ae" checked> plain autoencoder</label>
       <label><input type="radio" name="model" value="vae"> VAE</label>
+      <label><input type="radio" name="model" value="cvae"> conditional VAE</label>
     </fieldset>
     <fieldset class="model" id="beta-set" disabled>
       <legend>VAE's β (weight on keeping codes near (0, 0))</legend>
@@ -36,6 +38,11 @@
       <label><input type="radio" name="beta" value="1" checked> 1</label>
       <label><input type="radio" name="beta" value="2"> 2</label>
       <label><input type="radio" name="beta" value="4"> 4</label>
+    </fieldset>
+    <fieldset class="model" id="ask-set" disabled>
+      <legend>Conditional VAE draws a</legend>
+      <select id="ask" aria-label="Class the conditional VAE draws"></select>
+      <span class="note">Every picture on this page, in that class. Its 2 numbers only hold the style.</span>
     </fieldset>
     <div class="stage">
       <figure class="map">

@@ -8,10 +8,11 @@ const css = (name) => getComputedStyle(document.documentElement).getPropertyValu
 const checked = (name) => document.querySelector(`input[name=${name}]:checked`).value;
 // file key of the chosen network: ae, vae (beta 1, topic 2's files) or vae-b<beta>
 function selectedKey() {
-  if (checked("model") === "ae") return "ae";
+  if (checked("model") !== "vae") return checked("model");
   return checked("beta") === "1" ? "vae" : `vae-b${checked("beta")}`;
 }
-const nameOf = (k) => k === "ae" ? "plain autoencoder" : `VAE (β ${k === "vae" ? "1" : k.slice(5)})`;
+const nameOf = (k) => ({ ae: "plain autoencoder", cvae: "conditional VAE" })[k]
+  ?? `VAE (β ${k === "vae" ? "1" : k.slice(5)})`;
 const loaded = {};  // kind -> promise of [decoder weights, map], fetched once on first use
 function fetchModel(kind) {
   loaded[kind] ??= Promise.all([`weights/${kind}-s0.json`, `data/map-${kind}.json`].map((u) =>
@@ -26,7 +27,7 @@ async function useModel(k) {
   const [weights, m] = await fetchModel(k);
   if (selectedKey() !== k) return false;  // switched again meanwhile
   kind = k; p = weights; map = m;
-  walkLine = null;
+  walkLine = lastWalk = null;
   clearStrip();
   [[x0, x1], [y0, y1]] = map.range;
   z = [...map.z[map.label.indexOf(0)]];  // start on a real T-shirt
@@ -37,10 +38,14 @@ const pic = $("pic").getContext("2d"), img = pic.createImageData(28, 28);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 let z;
 let show = -1;
-let walkLine = null, walkAnim = 0, walking = false;
+let walkLine = null, walkAnim = 0, walking = false, lastWalk = null;
+let ask = 0;  // the class the conditional VAE is asked for
+// the conditional decoder takes [z1, z2, one-hot class]; the others take [z1, z2]
+const decodeAt = (zz) => decode(p, kind === "cvae" ? [...zz, ...CLASSES.map((_, i) => +(i === ask))] : zz);
 
 for (const [i, name] of CLASSES.entries()) {
   $("show").add(new Option(name, i));
+  $("ask").add(new Option(name, i));
   $("from").add(new Option(name, i, i === 0, i === 0));
   $("to").add(new Option(name, i, i === 9, i === 9));
 }
@@ -79,7 +84,7 @@ function drawMap() {
 }
 
 function drawPic() {
-  const x = decode(p, z);
+  const x = decodeAt(z);
   for (let i = 0; i < 784; i++) {
     const v = Math.round(255 * (1 - x[i]));  // dark clothes on white, like the README charts
     img.data.set([v, v, v, 255], 4 * i);
@@ -97,7 +102,7 @@ function drawGrid() {
 async function paintGrid() {
   const g = await gridPts, n = g.n;
   for (let c = 0; c < n * n; c++) {
-    const x = decode(p, g.z[c]), ox = (c % n) * 28, oy = Math.floor(c / n) * 28;
+    const x = decodeAt(g.z[c]), ox = (c % n) * 28, oy = Math.floor(c / n) * 28;
     for (let i = 0; i < 784; i++) {
       const v = Math.round(255 * (1 - x[i])), o = 4 * ((oy + Math.floor(i / 28)) * 336 + ox + (i % 28));
       gimg.data[o] = gimg.data[o + 1] = gimg.data[o + 2] = v;
@@ -133,7 +138,7 @@ function clearStrip() {
 }
 function drawStrip(a, b, from, to) {
   for (let f = 0; f < 12; f++) {
-    const t = f / 11, x = decode(p, [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]);
+    const t = f / 11, x = decodeAt([a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]);
     for (let i = 0; i < 784; i++) {
       const v = Math.round(255 * (1 - x[i])), o = 4 * (Math.floor(i / 28) * 336 + f * 28 + (i % 28));
       simg.data[o] = simg.data[o + 1] = simg.data[o + 2] = v;
@@ -141,8 +146,9 @@ function drawStrip(a, b, from, to) {
     }
   }
   sctx.putImageData(simg, 0, 0);
-  $("strip").setAttribute("aria-label", `12 pictures on the walk from ${from} to ${to}.`);
+  $("strip").setAttribute("aria-label", `12 pictures on the walk from ${from} to ${to}${asked()}.`);
 }
+const asked = () => kind === "cvae" ? `, every stop drawn as a ${CLASSES[ask]}` : "";
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const easeInOut = (t) => t < 0.5 ? 8 * t ** 4 : 1 - (2 - 2 * t) ** 4 / 2;  // strong in-out (quart)
 $("walk").addEventListener("click", () => {
@@ -151,11 +157,12 @@ $("walk").addEventListener("click", () => {
   // class is the first test picture of that class, the README walks' rule
   const a = map.z[map.label.indexOf(ca)], b = map.z[map.label.indexOf(cb)];
   walkLine = [a, b];
-  drawStrip(a, b, CLASSES[ca], CLASSES[cb]);
+  lastWalk = [a, b, CLASSES[ca], CLASSES[cb]];
+  drawStrip(...lastWalk);
   const done = () => {
     z = [...b];
     render();
-    $("readout").textContent = `${nameOf(kind)}: walked from the first ${CLASSES[ca]} to the first ${CLASSES[cb]} in the test set. The strip below shows 12 stops.`;
+    $("readout").textContent = `${nameOf(kind)}: walked from the first ${CLASSES[ca]} to the first ${CLASSES[cb]} in the test set. The strip below shows 12 stops${asked()}.`;
   };
   cancelAnimationFrame(frame);
   cancelAnimationFrame(walkAnim);
@@ -200,6 +207,10 @@ function render() {
   frame = requestAnimationFrame(paint);
 }
 function announce() {
+  if (kind === "cvae") {
+    $("readout").textContent = `${nameOf(kind)}: drawing a ${CLASSES[ask]} at z₁ ${fmt(z[0])}, z₂ ${fmt(z[1])}.`;
+    return;
+  }
   $("readout").textContent = `${nameOf(kind)}: at z₁ ${fmt(z[0])}, z₂ ${fmt(z[1])}. Nearby real pictures are mostly ${nearby()}.`;
 }
 
@@ -222,10 +233,17 @@ canvas.addEventListener("keydown", (ev) => {
 });
 canvas.addEventListener("keyup", (ev) => { if (ev.key.startsWith("Arrow")) announce(); });
 $("show").addEventListener("change", (ev) => { show = Number(ev.target.value); redraw(); });
+$("ask").addEventListener("change", (ev) => {
+  ask = Number(ev.target.value);
+  drawGrid();
+  if (lastWalk) drawStrip(...lastWalk);
+  redraw();
+  announce();
+});
 for (const r of document.querySelectorAll("input[name=model], input[name=beta]")) {
   r.addEventListener("change", async () => {
     stopWalk();  // its steps would keep drawing the old network while the new one loads
-    $("beta-set").disabled = checked("model") === "ae";
+    setFieldsets();
     const k = selectedKey();
     try {
       if (!(await useModel(k))) return;
@@ -239,7 +257,12 @@ for (const r of document.querySelectorAll("input[name=model], input[name=beta]")
   });
 }
 // the browser may restore the last checked radios on reload: start with whichever are checked
-$("beta-set").disabled = checked("model") === "ae";
+function setFieldsets() {
+  $("beta-set").disabled = checked("model") !== "vae";
+  $("ask-set").disabled = checked("model") !== "cvae";
+}
+setFieldsets();
+ask = Number($("ask").value);  // the browser may restore the last choice
 await useModel(selectedKey());
 drawGrid();
 new ResizeObserver(() => { size(); redraw(); }).observe(canvas);

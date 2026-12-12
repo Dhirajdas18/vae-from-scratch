@@ -59,7 +59,8 @@ select { font: inherit; color: var(--ink); padding: 0.2rem 0.4rem; border: 1px s
 .model input { accent-color: var(--accent); width: 1.1rem; height: 1.1rem; margin: 0; }
 .model:disabled { opacity: 0.45; }
 .model:disabled label { cursor: default; }
-#beta-set { margin-top: 0.75rem; }
+#beta-set, #ask-set { margin-top: 0.75rem; }
+.model .note { color: var(--muted); font-size: 0.9rem; }
 .model input:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
 
 .panel { position: sticky; top: 1rem; }

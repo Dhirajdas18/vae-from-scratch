@@ -1,5 +1,5 @@
-"""Files the lab loads: each seed-0 decoder (autoencoder, VAE at each beta) as base64 float16,
-and 2,000 test pictures' codes per model."""
+"""Files the lab loads: each seed-0 decoder (autoencoder, VAE at each beta, conditional VAE) as
+base64 float16, and 2,000 test pictures' codes per model."""
 
 import base64
 import json
@@ -34,7 +34,7 @@ def map_json(Z: np.ndarray, y: np.ndarray, per_class: int = 200) -> dict:
 
 # file name, kind, beta: the plain VAE keeps its topic 2 file names
 LAB_MODELS = [("ae", "ae", 1.0), ("vae", "vae", 1.0), ("vae-b0.5", "vae", 0.5),
-              ("vae-b2", "vae", 2.0), ("vae-b4", "vae", 4.0)]
+              ("vae-b2", "vae", 2.0), ("vae-b4", "vae", 4.0), ("cvae", "cvae", 1.0)]
 
 
 def write(out: Path = Path("site")) -> None:
@@ -47,4 +47,4 @@ def write(out: Path = Path("site")) -> None:
         model, _ = train.get(kind, 0, beta=beta)
         (out / "weights" / f"{name}-s0.json").write_text(json.dumps(decoder_json(model)))
         (out / "data" / f"map-{name}.json").write_text(
-            json.dumps(map_json(latent.encode(model, Xte), yte)))
+            json.dumps(map_json(latent.encode(model, Xte, yte if kind == "cvae" else None), yte)))
