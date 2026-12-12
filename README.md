@@ -215,7 +215,7 @@ network explains a picture, and the bound is looser for some networks than other
 picture is also scored by an **importance-sampled log-likelihood**: draw 100 codes from the
 encoder's guess for that picture and average how well each explains it, weighted by how likely the
 code is under the bell curve against how likely the encoder was to pick it. This is the standard
-estimate for VAEs (Burda et al., 2016); with more draws it can only get closer to the true value.
+estimate for VAEs (Burda et al., 2016); with more draws it gets closer to the true value on average.
 
 ![2, 8 or 32 latent numbers](docs/t5_sizes.png)
 
@@ -232,10 +232,10 @@ loss uses, so these compare networks fairly but are not true probabilities of gr
 ![Rebuilt and dreamed with 2, 8 and 32 numbers](docs/t5_pictures.png)
 
 - **2 → 8 numbers is a big step; 8 → 32 is almost nothing.** −log p(x) falls 21.0 nats from 2 to
-  8, then 0.7 more at 32. The rebuilds show it: 8 numbers bring back stripes and prints that 2
+  8, then 0.6 more at 32. The rebuilds show it: 8 numbers bring back stripes and prints that 2
   lose.
 - **Given 32 numbers, the VAE uses about half.** Only 14–22 of the 32 axes carry anything; the rest
-  stay at the bell curve for every picture, because each used axis costs KL. 2 and 8 use all of
+  give the same code for every picture. A used axis costs KL, so it has to pay for itself. 2 and 8 use all of
   theirs.
 - **More numbers rebuild better but dream worse by the judge's count.** Dreams from 8 or 32 numbers
   have sharper detail, but the judge calls 41.6–41.8% of them clear clothes against 49.4% with 2,
@@ -246,8 +246,8 @@ loss uses, so these compare networks fairly but are not true probabilities of gr
   than the loss for 2, 8 and 32 numbers: the ranking does not change.
 
 With more than 2 numbers the map can no longer be drawn directly. Flattened to 2 directions by PCA,
-the 32-number map still groups the classes, but those 2 directions keep only 23% of the codes'
-variance, so classes that overlap here may be apart in the other directions.
+the 32-number map (seed 0) still groups the classes, but those 2 directions keep only 23% of the
+codes' variance, so classes that overlap here may be apart in the other directions.
 
 ![32 numbers flattened by PCA](docs/t5_map32.png)
 

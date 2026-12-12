@@ -289,5 +289,6 @@ def topic5(out: Path, t5: dict) -> None:
     picture_rows(rows, "Rebuilt and dreamed clothes with 2, 8 and 32 latent numbers (seed 0)",
                  out / "t5_pictures.png")
     P, share = latent.pca2(latent.encode(nets[32], Xte))
-    map_panels(P, yte, f"32 latent numbers, flattened to 2 by PCA (keeps {share:.0%} of the "
-               "variance)", out / "t5_map32.png", axis=("PCA direction 1", "PCA direction 2"))
+    map_panels(P, yte, f"32 latent numbers, flattened to 2 by PCA, seed {seed} (keeps "
+               f"{share:.0%} of the variance)", out / "t5_map32.png",
+               axis=("PCA direction 1", "PCA direction 2"))

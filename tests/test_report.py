@@ -179,6 +179,7 @@ def test_report_topic5_shape(tmp_path, monkeypatch):
         assert t5["vae"][d]["used"]["max"] <= int(d)
         assert t5["vae"][d]["nll"]["mean"] <= t5["vae"][d]["elbo"]["mean"] + 50  # loose: k = 3
     assert drawn == [2000, 2001] * 3
+    assert 0 < t5["pca_share"] <= 1
     # the log-likelihood uses eps from Generator(seed + 4000)
     from vae import latent
     m, _ = get("vae", 1, latent=8)

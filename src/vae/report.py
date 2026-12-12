@@ -254,12 +254,15 @@ def topic5(out: Path = Path("docs"), seeds=range(5), charts: bool = True, k: int
             dream = judge.verdict(latent.decode(
                 model, np.random.default_rng(seed + 2000).standard_normal((N_DREAMS, d))), jm)
             for key, x in (("nll", -ll.mean()), ("elbo", rec + kl), ("rec", rec), ("kl", kl),
-                           ("used", int((mu.var(0) > 0.01).sum())),  # active units, Burda 2016
+                           ("used", latent.used_axes(mu)),
                            ("sure", dream["sure"]), ("spread", dream["spread"]),
                            ("params", sum(p.numel() for p in model.parameters()))):
                 v[key].append(x)
         rows[str(d)] = {key: _agg(x) for key, x in v.items()}
-    t5 = {"seeds": list(seeds), "sizes": list(SIZES), "k": k, "vae": rows}
+    first = train.get("vae", seeds[0], latent=SIZES[-1])[0]
+    t5 = {"seeds": list(seeds), "sizes": list(SIZES), "k": k, "vae": rows,
+          # share of the variance the 2-D map of the largest size keeps (first seed, as charted)
+          "pca_share": latent.pca2(latent.encode(first, Xte))[1]}
     (out / "data").mkdir(parents=True, exist_ok=True)
     (out / "data" / "t5.json").write_text(json.dumps(t5, indent=1))
     if charts:

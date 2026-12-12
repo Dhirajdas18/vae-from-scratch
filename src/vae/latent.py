@@ -78,7 +78,8 @@ def log_likelihood(model, X: np.ndarray, k: int, gen: torch.Generator, chunk: in
     """log p(x) per picture, estimated by importance sampling with k codes from q(z|x):
     log (1/k) sum_k p(x|z_k) p(z_k) / q(z_k|x). Never above the true log p(x) on average, and
     tighter as k grows (k = 1 is the one-sample ELBO). log p(x|z) is minus the summed BCE, the
-    same score the training loss uses. Chunks of 200 x k decodes (k = 100: 63 MB)."""
+    same score the training loss uses. Chunks of 200 x k decodes (k = 100: 63 MB). eps is drawn
+    chunk by chunk from gen, so the exact numbers depend on the chunk size as well as the seed."""
     log2pi = math.log(2 * math.pi)
     out = []
     with torch.no_grad():
@@ -95,6 +96,12 @@ def log_likelihood(model, X: np.ndarray, k: int, gen: torch.Generator, chunk: in
             w = (lpx + lpz - lqz).double()
             out.append((torch.logsumexp(w, 0) - math.log(k)).numpy())
     return np.concatenate(out)
+
+
+def used_axes(mu: np.ndarray, floor: float = 0.01) -> int:
+    """Axes whose code mu moves across pictures (variance above floor): "active units"
+    (Burda et al. 2016). An axis below it says the same thing for every picture."""
+    return int((np.asarray(mu).var(0) > floor).sum())
 
 
 def pca2(Z: np.ndarray) -> tuple[np.ndarray, float]:

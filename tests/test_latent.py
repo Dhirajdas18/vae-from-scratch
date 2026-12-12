@@ -96,6 +96,27 @@ def test_log_likelihood_matches_distributions(d):
     np.testing.assert_allclose(got, _manual_ll(m, X, 7, 5), rtol=1e-5)
 
 
+def test_log_likelihood_chunks():
+    """Several chunks: each chunk draws its eps next from the same generator."""
+    torch.manual_seed(0)
+    m = models.VAE(3).eval()
+    X = np.random.default_rng(2).random((20, 784), dtype=np.float32)
+    got = latent.log_likelihood(m, X, 4, torch.Generator().manual_seed(9), chunk=7)
+    gen = torch.Generator().manual_seed(9)
+    want = np.concatenate([latent.log_likelihood(m, X[s:s + 7], 4, gen, chunk=7)
+                           for s in (0, 7, 14)])
+    np.testing.assert_array_equal(got, want)
+    assert got.shape == (20,) and np.isfinite(got).all()
+
+
+def test_used_axes():
+    rng = np.random.default_rng(0)
+    mu = rng.standard_normal((100, 4))
+    mu[:, 1] = 0.7          # constant: same code for every picture
+    mu[:, 3] *= 0.05        # variance 0.0025: below the floor
+    assert latent.used_axes(mu) == 2
+
+
 def test_log_likelihood_beats_one_sample_bound():
     torch.manual_seed(0)
     m = models.VAE(2).eval()
@@ -113,3 +134,6 @@ def test_pca2():
     w = np.sort(np.linalg.eigvalsh(np.cov(Z, rowvar=False)))[::-1]
     np.testing.assert_allclose(P.var(0, ddof=1), w[:2], rtol=1e-8)
     assert share == pytest.approx(w[:2].sum() / w.sum())
+    V = np.linalg.lstsq(Z - Z.mean(0), P, rcond=None)[0]  # the directions used
+    for j in range(2):
+        assert V[np.abs(V[:, j]).argmax(), j] > 0  # sign rule: largest weight positive
