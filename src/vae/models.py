@@ -39,10 +39,12 @@ def kl(mu: torch.Tensor, logvar: torch.Tensor) -> torch.Tensor:
 
 class VAE(nn.Module):
     """The post's VAE: the encoder gives a mean mu and a log-variance per latent number; a code is
-    drawn as z = mu + eps * e^(logvar / 2) (the reparameterization step), then decoded."""
+    drawn as z = mu + eps * e^(logvar / 2) (the reparameterization step), then decoded. beta
+    weights the KL term in the training loss (1 = the plain VAE)."""
 
-    def __init__(self, latent: int = 2):
+    def __init__(self, latent: int = 2, beta: float = 1.0):
         super().__init__()
+        self.beta = beta
         self.encoder = nn.Sequential(nn.Linear(784, 512), nn.ReLU())
         self.mu = nn.Linear(512, latent)
         self.logvar = nn.Linear(512, latent)
@@ -69,6 +71,6 @@ class VAE(nn.Module):
         return rec, kl(mu, logvar).mean()
 
     def loss(self, x: torch.Tensor, eps: torch.Tensor | None = None) -> torch.Tensor:
-        """Negative ELBO per picture: reconstruction + KL."""
+        """Training loss per picture: reconstruction + beta * KL (beta 1: the negative ELBO)."""
         rec, k = self.parts(x, eps)
-        return rec + k
+        return rec + self.beta * k

@@ -154,3 +154,13 @@ def test_extreme_logvar():
         assert np.isfinite(loss) and np.isfinite(tl)
         assert all(np.isfinite(v).all() for v in g.values())
         assert all(np.isfinite(v).all() for v in tg.values())
+
+
+def test_beta_loss():
+    torch.manual_seed(0)
+    m = models.VAE(beta=2.0)
+    x = torch.rand(5, 784)
+    eps = torch.randn(5, 2)
+    rec, k = m.parts(x, eps)
+    assert torch.allclose(m.loss(x, eps), rec + 2.0 * k)
+    assert models.VAE().beta == 1.0

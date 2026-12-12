@@ -51,3 +51,11 @@ def test_vae_same_seed_same_weights():
     b, _ = train.train("vae", seed=3, epochs=1, limit=512)
     for (k, v), w in zip(a.state_dict().items(), b.state_dict().values(), strict=True):
         assert torch.equal(v, w), k
+
+
+def test_beta_key():
+    vae1 = train.cache_key("vae", **train.SETTINGS)
+    assert vae1 == "4c0235e8"  # topic 2's VAE runs stay valid: beta 1 is not in the key
+    assert train.run_key("vae", 15, 1.0) == vae1
+    keys = {train.run_key("vae", 15, b) for b in (0.5, 1.0, 2.0, 4.0)}
+    assert len(keys) == 4
