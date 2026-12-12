@@ -186,3 +186,44 @@ def test_report_topic5_shape(tmp_path, monkeypatch):
     ll = latent.log_likelihood(m, fixed["test"][0], 3, torch.Generator().manual_seed(4001))
     vals = [t5["vae"]["8"]["nll"]["min"], t5["vae"]["8"]["nll"]["max"]]
     assert min(abs(v + ll.mean()) for v in vals) < 1e-6
+
+
+def test_report_topic6_shape(tmp_path, monkeypatch):
+    rng = np.random.default_rng(0)
+
+    def fake(n):
+        return rng.random((n, 784), dtype=np.float32), np.arange(n) % 10
+
+    fixed = {"train": fake(300), "val": fake(50), "test": fake(80)}
+    monkeypatch.setattr(data, "splits", lambda: fixed)
+
+    def get(kind, seed, epochs=15, beta=1.0, latent=2):
+        torch.manual_seed(seed + 7 * (kind == "cvae"))
+        return train.MODELS[kind]().eval(), {"train": [1.0], "val": [1.0]}
+
+    monkeypatch.setattr(train, "get", get)
+    torch.manual_seed(0)
+    jm = judge.build().eval()
+    monkeypatch.setattr(judge, "get", lambda: jm)
+    drawn = []
+    real_rng = np.random.default_rng
+    monkeypatch.setattr(report.np.random, "default_rng",
+                        lambda s=None: drawn.append(s) or real_rng(s))
+
+    report.topic6(tmp_path, seeds=range(2), charts=False)
+    t6 = json.loads((tmp_path / "data" / "t6.json").read_text())
+    assert len(t6["real_acc"]) == 10
+    for k in ("hit", "sure_hit", "vae_share"):
+        assert len(t6["per_class"][k]) == 10
+        assert set(t6["overall"][k]) == {"mean", "min", "max"}
+        assert all(0 <= r["min"] <= r["max"] <= 1 for r in t6["per_class"][k])
+    for k in ("elbo", "rec", "kl", "sure", "spread"):
+        assert set(t6["cvae"][k]) == {"mean", "min", "max"}
+    assert drawn == [2000, 2001]
+    # hits on class c: the judge's top call on the CVAE's decodes of the 1,000 draws asked for c
+    from vae import latent
+    m, _ = get("cvae", 0)
+    Z = real_rng(2000).standard_normal((1000, 2))
+    P = judge.probs(latent.decode(m, Z, 3), judge.get())
+    hits = [t6["per_class"]["hit"][3]["min"], t6["per_class"]["hit"][3]["max"]]
+    assert min(abs(h - (P.argmax(1) == 3).mean()) for h in hits) < 1e-9

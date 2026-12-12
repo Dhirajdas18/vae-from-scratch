@@ -54,8 +54,12 @@ def summary(P: np.ndarray) -> dict:
             "counts": counts.tolist()}
 
 
-def verdict(X: np.ndarray, model: nn.Module | None = None) -> dict:
+def probs(X: np.ndarray, model: nn.Module | None = None) -> np.ndarray:
+    """(N, 10) class probabilities for pictures X."""
     model = model or get()
     with torch.no_grad():
-        P = torch.softmax(model(torch.from_numpy(np.asarray(X, np.float32))), 1).numpy()
-    return summary(P)
+        return torch.softmax(model(torch.from_numpy(np.asarray(X, np.float32))), 1).numpy()
+
+
+def verdict(X: np.ndarray, model: nn.Module | None = None) -> dict:
+    return summary(probs(X, model))

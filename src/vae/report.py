@@ -59,12 +59,14 @@ def topic1(out: Path = Path("docs"), seeds=range(5), charts: bool = True) -> dic
     return t1
 
 
-def _elbo_parts(model, X, seed: int) -> tuple[float, float]:
-    """Test (reconstruction, KL) per picture, one eps per picture from Generator(seed + 3000)."""
+def _elbo_parts(model, X, seed: int, y=None) -> tuple[float, float]:
+    """Test (reconstruction, KL) per picture, one eps per picture from Generator(seed + 3000).
+    y: the classes, for the conditional VAE."""
     eps = torch.randn(len(X), model.mu.out_features,
                       generator=torch.Generator().manual_seed(seed + 3000))
+    cls = () if y is None else (torch.from_numpy(np.asarray(y, np.int64)),)
     with torch.no_grad():
-        rec, kl = model.parts(torch.from_numpy(X), eps)
+        rec, kl = model.parts(torch.from_numpy(X), *cls, eps=eps)
     return float(rec), float(kl)
 
 
@@ -269,3 +271,50 @@ def topic5(out: Path = Path("docs"), seeds=range(5), charts: bool = True, k: int
         from vae import plots
         plots.topic5(out, t5)
     return t5
+
+
+def topic6(out: Path = Path("docs"), seeds=range(5), charts: bool = True) -> dict:
+    """Asking for a class: the conditional VAE decodes the same 1,000 N(0, I) codes once per class.
+    Per class, the share the judge calls that class (hit) and calls it >= 90% sure (sure hit),
+    beside the judge's accuracy on real pictures of the class (its ceiling) and the share of the
+    plain VAE's dreams it calls that class (what you get without asking)."""
+    s = data.splits()
+    Xte, yte = s["test"]
+    jm = judge.get()
+    pred = judge.probs(Xte, jm).argmax(1)
+    real_acc = [float((pred[yte == c] == c).mean()) for c in range(10)]
+    per = {k: [] for k in ("hit", "sure_hit", "vae_share")}  # per seed: 10 values
+    cv = {k: [] for k in ("elbo", "rec", "kl", "sure", "spread")}
+    va = {k: [] for k in ("elbo", "rec", "kl")}
+    for seed in seeds:
+        cvae, _ = train.get("cvae", seed)
+        vae, _ = train.get("vae", seed)
+        Z = np.random.default_rng(seed + 2000).standard_normal((N_DREAMS, 2))  # = topic 1's
+        Ps = [judge.probs(latent.decode(cvae, Z, c), jm) for c in range(10)]
+        per["hit"].append([(P.argmax(1) == c).mean() for c, P in enumerate(Ps)])
+        per["sure_hit"].append([((P.argmax(1) == c) & (P.max(1) >= 0.9)).mean()
+                                for c, P in enumerate(Ps)])
+        pv = judge.probs(latent.decode(vae, Z), jm).argmax(1)
+        per["vae_share"].append([(pv == c).mean() for c in range(10)])
+        pooled = judge.summary(np.concatenate(Ps))
+        rec, kl = _elbo_parts(cvae, Xte, seed, yte)
+        for k, x in (("elbo", rec + kl), ("rec", rec), ("kl", kl), ("sure", pooled["sure"]),
+                     ("spread", pooled["spread"])):
+            cv[k].append(x)
+        rec, kl = _elbo_parts(vae, Xte, seed)
+        for k, x in (("elbo", rec + kl), ("rec", rec), ("kl", kl)):
+            va[k].append(x)
+    t6 = {
+        "seeds": list(seeds),
+        "real_acc": real_acc,
+        "per_class": {k: [_agg(col) for col in np.array(v).T] for k, v in per.items()},
+        "overall": {k: _agg(np.array(v).mean(1)) for k, v in per.items()},
+        "cvae": {k: _agg(x) for k, x in cv.items()},
+        "vae": {k: _agg(x) for k, x in va.items()},
+    }
+    (out / "data").mkdir(parents=True, exist_ok=True)
+    (out / "data" / "t6.json").write_text(json.dumps(t6, indent=1))
+    if charts:
+        from vae import plots
+        plots.topic6(out, t6)
+    return t6

@@ -7,15 +7,25 @@ import torch
 import torch.nn.functional as F
 
 
-def encode(model, X: np.ndarray) -> np.ndarray:
-    with torch.no_grad():
-        return model.encode(torch.from_numpy(np.asarray(X, np.float32))).numpy()
+def _cls(y, n: int) -> tuple:
+    """No class: no extra argument. A class (one, or one per row): an int64 tensor of n labels."""
+    if y is None:
+        return ()
+    return (torch.from_numpy(np.broadcast_to(np.asarray(y, np.int64), n).copy()),)
 
 
-def decode(model, Z: np.ndarray) -> np.ndarray:
-    """Codes -> pictures in [0, 1] (sigmoid of the decoder's logits)."""
+def encode(model, X: np.ndarray, y=None) -> np.ndarray:
+    """Pictures -> codes (mu for a VAE). y: the classes, for the conditional VAE only."""
     with torch.no_grad():
-        return torch.sigmoid(model.decode(torch.from_numpy(np.asarray(Z, np.float32)))).numpy()
+        return model.encode(torch.from_numpy(np.asarray(X, np.float32)), *_cls(y, len(X))).numpy()
+
+
+def decode(model, Z: np.ndarray, y=None) -> np.ndarray:
+    """Codes -> pictures in [0, 1] (sigmoid of the decoder's logits). y: the class to draw (one
+    for all, or one per code), for the conditional VAE only."""
+    with torch.no_grad():
+        return torch.sigmoid(model.decode(torch.from_numpy(np.asarray(Z, np.float32)),
+                                          *_cls(y, len(Z)))).numpy()
 
 
 def fit(Z: np.ndarray) -> tuple[np.ndarray, np.ndarray]:

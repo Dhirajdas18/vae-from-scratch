@@ -292,3 +292,40 @@ def topic5(out: Path, t5: dict) -> None:
     map_panels(P, yte, f"32 latent numbers, flattened to 2 by PCA, seed {seed} (keeps "
                f"{share:.0%} of the variance)", out / "t5_map32.png",
                axis=("PCA direction 1", "PCA direction 2"))
+
+
+def topic6(out: Path, t6: dict) -> None:
+    from vae import latent, train
+
+    style()
+    seed = t6["seeds"][0]
+    cvae, _ = train.get("cvae", seed)
+    Z = np.random.default_rng(seed + 3000).standard_normal((12, 2))  # display only
+    picture_rows([(CLASSES[c], latent.decode(cvae, Z, c)) for c in range(10)],
+                 "Asking for each class: the same 12 random codes in every row (seed 0)",
+                 out / "t6_classes.png")
+
+    fig, ax = plt.subplots(figsize=(8.5, 5.6))
+    y = np.arange(10)
+    real = np.array(t6["real_acc"]) * 100
+    hit = t6["per_class"]["hit"]
+    m = np.array([h["mean"] for h in hit]) * 100
+    lo = np.array([h["min"] for h in hit]) * 100
+    hi = np.array([h["max"] for h in hit]) * 100
+    ax.barh(y + 0.2, real, height=0.38, color=MUTED, label="real test pictures: judge correct")
+    ax.barh(y - 0.2, m, height=0.38, color=ACCENT, xerr=[m - lo, hi - m],
+            error_kw={"ecolor": TEXT_2, "capsize": 2, "elinewidth": 1},
+            label="asked the conditional VAE: judge agrees")
+    ax.axvline(10, color=TEXT_2, linewidth=1, linestyle="--")
+    ax.annotate("chance", (10, 9.6), xytext=(4, 0), textcoords="offset points", color=TEXT_2,
+                fontsize=8)
+    ax.set_yticks(y, CLASSES)
+    ax.invert_yaxis()
+    ax.set_xlim(0, 100)
+    ax.set_xlabel("% of pictures the judge calls the asked-for class")
+    ax.grid(axis="y", visible=False)
+    ax.set_title("Asked for a class, got that class? (5 networks: mean, bars = min–max)")
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.12), ncol=2)
+    fig.tight_layout()
+    fig.savefig(out / "t6_hits.png", dpi=110)
+    plt.close(fig)
