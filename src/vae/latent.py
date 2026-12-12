@@ -53,3 +53,18 @@ def nearest(A: np.ndarray, B: np.ndarray, chunk: int = 500) -> tuple[np.ndarray,
         idx.append(i)
         dist.append(np.sqrt(np.clip(d2[np.arange(len(a)), i], 0, None)))  # rounding can dip below 0
     return np.concatenate(idx), np.concatenate(dist)
+
+
+def walk(a: np.ndarray, b: np.ndarray, k: int) -> np.ndarray:
+    """k evenly spaced points on the straight line from code a to code b, both ends included."""
+    t = np.linspace(0, 1, k)[:, None]
+    return (1 - t) * a + t * b
+
+
+def jump_share(X: np.ndarray) -> float:
+    """The biggest step between neighbouring pictures, as a share of the whole path's pixel change:
+    1 / (k - 1) when the picture changes evenly, 1 when it changes all at once (0 if it never
+    changes)."""
+    steps = np.linalg.norm(np.diff(np.asarray(X, np.float64), axis=0), axis=1)
+    total = steps.sum()
+    return float(steps.max() / total) if total > 0 else 0.0

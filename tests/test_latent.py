@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 import torch
 
 from vae import latent, models
@@ -53,3 +54,19 @@ def test_nearest_exact_copy():
     B = np.random.default_rng(1).random((50, 784), dtype=np.float32)
     idx, dist = latent.nearest(B[[7, 3]], B)
     assert idx.tolist() == [7, 3] and (dist >= 0).all() and dist.max() < 1e-3
+
+
+def test_walk():
+    a, b = np.array([1.0, -2.0]), np.array([3.0, 4.0])
+    W = latent.walk(a, b, 5)
+    assert W.shape == (5, 2)
+    np.testing.assert_array_equal(W[0], a)
+    np.testing.assert_array_equal(W[-1], b)
+    np.testing.assert_allclose(W[2], (a + b) / 2)
+    assert latent.jump_share(W) == pytest.approx(1 / 4)  # even steps: 1 / (K - 1)
+
+
+def test_jump_share():
+    still, moved = np.zeros(784), np.ones(784)
+    assert latent.jump_share(np.stack([still, still, still, moved, moved])) == pytest.approx(1.0)
+    assert latent.jump_share(np.stack([still, still])) == 0.0  # no change at all: no jump
